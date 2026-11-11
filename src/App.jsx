@@ -4,22 +4,23 @@ import {
   updateDoc, query, orderBy, serverTimestamp
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { bootMusic, isMuted, setMuted, onMute } from "./music";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const T = {
-  bg:        "#12141c",
-  surface:   "#1c1f2e",
-  card:      "#22253a",
-  border:    "#2e3250",
-  green:     "#2dff7e",
-  greenDim:  "#1ab856",
-  purple:    "#c44eff",
-  purpleDim: "#8b2dcc",
-  text:      "#f0f2ff",
-  muted:     "#7a80a0",
-  dim:       "#3a3f5c",
-  red:       "#ff4d6a",
-  gold:      "#ffd166",
+  bg:        "#070a12",
+  surface:   "#0f1424",
+  card:      "#131a2e",
+  border:    "#222b47",
+  green:     "#22e584",
+  greenDim:  "#12b866",
+  purple:    "#9b5cff",
+  purpleDim: "#6d34e0",
+  text:      "#f3f5ff",
+  muted:     "#8790b3",
+  dim:       "#3a4366",
+  red:       "#ff4d6d",
+  gold:      "#ffc94d",
 };
 
 const AMOUNTS      = [100, 500, 1000];
@@ -216,86 +217,106 @@ function Pill({ status }) {
   );
 }
 
-// ─── Ticker ───────────────────────────────────────────────────────────────────
+// ─── Shell: ticker, sidebar, top bar, hero, mobile nav ────────────────────────
+const NAV = [
+  { id: "bet",   icon: "＋", label: "New Bet"      },
+  { id: "live",  icon: "◉",  label: "Live Markets" },
+  { id: "board", icon: "🏆", label: "Rankings"     },
+  { id: "admin", icon: "⚙",  label: "Admin"        },
+];
+const TITLES = { bet: "Create a market", live: "Live markets", board: "Rankings", admin: "Admin" };
+const short = w => (w ? `${w.slice(0, 4)}…${w.slice(-4)}` : "");
+
 function Ticker() {
-  const txt = "FREEDOM TOKEN • BET ON ANYTHING • WIN OR LOSE • CLAIM YOUR FREEDOM • DEGENS ONLY • ALL OR NOTHING • ";
-  return (
-    <div style={{ background: T.purple, padding: "5px 0", overflow: "hidden" }}>
-      <div style={{ display: "flex", whiteSpace: "nowrap", animation: "ticker 22s linear infinite", color: "white", fontSize: "0.72rem", fontWeight: 600 }}>
-        {[0,1,2].map(i => <span key={i} style={{ flexShrink: 0, paddingRight: "40px" }}>{txt}</span>)}
-      </div>
-    </div>
-  );
+  const txt = "◆ $FREEDOM BETS ◆ BET ON ANYTHING ◆ 1.90× PAYOUT ◆ WINNER TAKES 95% OF THE POOL ◆ BUILT BY THE TRENCHES, FOR THE TRENCHES ◆ DEGENS ONLY ";
+  return <div className="fb-ticker"><div>{[0, 1, 2].map(i => <span key={i}>{txt}</span>)}</div></div>;
 }
 
-// ─── Header ───────────────────────────────────────────────────────────────────
-function Header({ tab, setTab, liveBets, username, wallet, onLogout }) {
-  const tabs = [
-    { id: "bet",   icon: "＋", label: "New Bet"   },
-    { id: "live",  icon: "🔴", label: "Live Bets" },
-    { id: "board", icon: "🏆", label: "Rankings"  },
-    { id: "admin", icon: "⚙",  label: "Admin"     },
-  ];
-  return (
-    <div style={{ background: T.surface, borderBottom: `1px solid ${T.border}` }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Logo size={40} />
-          <div>
-            <div style={{ fontSize: "1.3rem", fontWeight: 800, color: T.text, letterSpacing: "-0.02em", lineHeight: 1 }}>
-              FREEDOM <span style={{ color: T.purple }}>BETS</span>
-            </div>
-            <div style={{ fontSize: "0.6rem", color: T.muted, letterSpacing: "0.07em", marginTop: "2px" }}>
-              DEGENSAFE.FUN · POWERED BY $FREE
-            </div>
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", background: "rgba(255,77,106,0.1)", border: `1px solid ${T.red}44`, borderRadius: "20px", padding: "4px 10px" }}>
-            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: T.red, animation: "pulse 1.5s infinite", flexShrink: 0 }} />
-            <span style={{ fontSize: "0.65rem", fontWeight: 700, color: T.red }}>LIVE {liveBets}</span>
-          </div>
-          <button onClick={onLogout} style={{ display: "flex", alignItems: "center", gap: "5px", background: "rgba(45,255,126,0.06)", border: `1px solid ${T.green}33`, borderRadius: "20px", padding: "3px 8px", cursor: "pointer" }}>
-            <span style={{ fontSize: "0.6rem", color: T.green, fontWeight: 700 }}>👤 {username}</span>
-          </button>
-          {wallet && (
-            <div style={{ display: "flex", alignItems: "center", gap: "5px", background: "rgba(45,255,126,0.06)", border: `1px solid ${T.green}33`, borderRadius: "20px", padding: "3px 8px" }}>
-              <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: T.green }} />
-              <span style={{ fontSize: "0.6rem", color: T.green, fontWeight: 700, fontFamily: "monospace" }}>{wallet.slice(0,4)}...{wallet.slice(-4)}</span>
-            </div>
-          )}
-        </div>
-      </div>
-      <div style={{ display: "flex", padding: "0 12px" }}>
-        {tabs.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)} style={{ flex: 1, padding: "10px 6px 12px", background: "transparent", border: "none", borderBottom: tab === t.id ? `2px solid ${T.green}` : "2px solid transparent", color: tab === t.id ? T.green : T.muted, fontSize: "0.72rem", fontWeight: 700, cursor: "pointer", transition: "all 0.2s" }}>
-            <div style={{ marginBottom: "2px" }}>{t.icon}</div>
-            {t.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+function MuteBtn() {
+  const [m, setM] = useState(isMuted());
+  useEffect(() => onMute(setM), []);
+  return <button className="fb-icon" onClick={() => setMuted(!m)} aria-label={m ? "Turn music on" : "Mute music"} title={m ? "Music off" : "Music on"}>{m ? "🔇" : "🔊"}</button>;
 }
 
-// ─── Stats Bar ────────────────────────────────────────────────────────────────
-function StatsBar({ bets }) {
-  const total    = bets.length;
-  const pool     = bets.reduce((s, b) => s + (b.amount || 0), 0);
-  const resolved = bets.filter(b => ["resolved","draw"].includes(b.status)).length;
+function Sidebar({ tab, setTab, liveBets, username, wallet, onLogout, onConnectWallet }) {
   return (
-    <div style={{ display: "flex", gap: "1px", background: T.border }}>
-      {[
-        { label: "Total Bets",  value: total,                           icon: "🎯" },
-        { label: "Prize Pool",  value: `${pool.toLocaleString()} $FREE`, icon: "💰" },
-        { label: "Resolved",    value: resolved,                        icon: "✅" },
-      ].map(s => (
-        <div key={s.label} style={{ flex: 1, background: T.surface, padding: "10px 12px", textAlign: "center" }}>
-          <div style={{ fontSize: "0.62rem", color: T.muted, marginBottom: "2px" }}>{s.icon} {s.label}</div>
-          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: T.text }}>{s.value}</div>
-        </div>
+    <aside className="fb-side">
+      <div className="fb-brand"><Logo size={40} /><div><b>FREEDOM <span>BETS</span></b><small>DEGENSAFE · $FREEDOM</small></div></div>
+      <div className="fb-navlbl">MENU</div>
+      {NAV.map(n => (
+        <button key={n.id} className={"fb-nav" + (tab === n.id ? " on" : "")} onClick={() => setTab(n.id)}>
+          <span className="ic">{n.icon}</span>{n.label}
+          {n.id === "live" && liveBets > 0 && <span className="badge">{liveBets}</span>}
+        </button>
       ))}
-    </div>
+      <div className="fb-sidefoot">
+        <div className="fb-user">
+          <div className="fb-ava">{(username || "?").slice(0, 1).toUpperCase()}</div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="nm">@{username}</div>
+            {wallet ? <div className="wl">{short(wallet)}</div> : <button className="wl off" style={{ background: "none", border: 0, cursor: "pointer", padding: 0 }} onClick={onConnectWallet}>Connect wallet →</button>}
+          </div>
+          <button className="fb-icon" style={{ width: 32, height: 32, fontSize: ".8rem" }} onClick={onLogout} title="Log out" aria-label="Log out">⎋</button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function TopBar({ tab, liveBets, wallet, onConnectWallet }) {
+  return (
+    <header className="fb-top">
+      <h1>{TITLES[tab]}</h1>
+      <span className="fb-live"><i />LIVE {liveBets}</span>
+      <div className="sp" />
+      {wallet ? <span className="fb-chip green">● {short(wallet)}</span> : <button className="fb-btn" onClick={onConnectWallet}>Connect Phantom</button>}
+      <MuteBtn />
+    </header>
+  );
+}
+
+function Hero({ bets, onCta }) {
+  const pool = bets.reduce((s, b) => s + (b.amount || 0) * (b.opponent ? 2 : 1), 0);
+  const open = bets.filter(b => b.status === "open").length;
+  const resolved = bets.filter(b => ["resolved", "draw"].includes(b.status)).length;
+  const sample = bets.find(b => b.status === "open") || { desc: "Will $FREEDOM flip the moon this month?", amount: 1000 };
+  return (
+    <section className="fb-hero">
+      <div style={{ position: "relative", zIndex: 1 }}>
+        <div className="kicker">● PEER-TO-PEER PREDICTION MARKET</div>
+        <h2>Bet on anything. <em>Win in $FREEDOM.</em></h2>
+        <p>Create a YES/NO market, someone takes the other side, the winner takes 95% of the pool. No bookmaker, no house odds — just you vs the trenches.</p>
+        <div className="stats">
+          <div><b>{open}</b><span>OPEN MARKETS</span></div>
+          <div><b>{pool.toLocaleString()}</b><span>$FREE IN PLAY</span></div>
+          <div><b>{resolved}</b><span>SETTLED</span></div>
+        </div>
+        {onCta && <button className="fb-btn" style={{ marginTop: 20, padding: "12px 20px", fontSize: ".95rem" }} onClick={onCta}>Browse live markets →</button>}
+      </div>
+      <div className="fb-ticket" aria-hidden="true">
+        <div className="t1">FEATURED MARKET</div>
+        <div className="t2">{String(sample.desc).slice(0, 70)}</div>
+        <div className="odds"><div className="y">YES<small>×1.90</small></div><div className="n">NO<small>×1.90</small></div></div>
+        <div style={{ marginTop: 10, fontSize: ".72rem", color: "var(--mute)" }}>Stake <b style={{ color: "var(--gold)" }}>{(sample.amount || 0).toLocaleString()} $FREE</b></div>
+      </div>
+    </section>
+  );
+}
+
+function PausedNotice() {
+  return <div className="fb-notice"><span style={{ fontSize: "1.2rem" }}>🔒</span><div><b>Token deposits are paused</b> while we upgrade the escrow. You can browse markets and rankings; placing and accepting bets will open again soon.</div></div>;
+}
+
+function BottomNav({ tab, setTab, liveBets }) {
+  return (
+    <nav className="fb-bottom">
+      {NAV.map(n => (
+        <button key={n.id} className={tab === n.id ? "on" : ""} onClick={() => setTab(n.id)}>
+          <span className="ic">{n.icon}</span>{n.label.replace(" Markets", "")}
+          {n.id === "live" && liveBets > 0 && <span className="badge">{liveBets}</span>}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -386,9 +407,9 @@ function BetForm({ username, wallet, onConnectWallet }) {
         />
       )}
 
-      <div style={{ padding: "16px" }}>
+      <div>
         <div style={{ marginBottom: "16px" }}>
-          <div style={{ fontSize: "1.1rem", fontWeight: 800, color: T.text }}>Place a Bet</div>
+          <div style={{ fontSize: "1.1rem", fontWeight: 800, color: T.text }}>Your bet slip</div>
           <div style={{ fontSize: "0.75rem", color: T.muted, marginTop: "2px" }}>
             Betting as <span style={{ color: T.green, fontWeight: 700 }}>@{username}</span>
           </div>
@@ -524,87 +545,68 @@ function BetForm({ username, wallet, onConnectWallet }) {
 }
 
 // ─── Bet Card ─────────────────────────────────────────────────────────────────
-function BetCard({ bet, onClaim, onAccept }) {
+function BetCard({ bet, onClaim, onAccept, delay = 0 }) {
   const [confirming, setConfirming] = useState(false);
-  const sideColor    = bet.side === "YES" ? T.green : T.red;
   const oppSide      = bet.side === "YES" ? "NO" : "YES";
   const oppSideColor = bet.side === "YES" ? T.red : T.green;
   const timeStr      = bet.createdAt?.toDate ? bet.createdAt.toDate().toLocaleDateString() : "just now";
-
-  return (
-    <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: "12px", overflow: "hidden" }}>
-      <div style={{ height: "3px", background: bet.side === "YES" ? `linear-gradient(90deg,${T.green},${T.greenDim})` : `linear-gradient(90deg,${T.red},#cc2244)` }} />
-      <div style={{ padding: "14px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px", gap: "10px" }}>
-          <div style={{ fontSize: "0.88rem", fontWeight: 600, color: T.text, lineHeight: 1.5, flex: 1 }}>{bet.desc}</div>
-          <Pill status={bet.status} />
-        </div>
-        <div style={{ display: "flex", gap: "6px", marginBottom: "12px", flexWrap: "wrap" }}>
-          {[
-            { icon: "👤", label: `@${bet.creator}` },
-            { icon: "💰", label: `${(bet.amount||0).toLocaleString()} $FREE`, color: T.gold },
-            { icon: "⏱",  label: timeStr },
-          ].map((m, i) => (
-            <span key={i} style={{ display: "flex", alignItems: "center", gap: "4px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: "6px", padding: "4px 8px", fontSize: "0.7rem", color: m.color || T.muted, fontWeight: 600 }}>
-              {m.icon} {m.label}
-            </span>
-          ))}
-        </div>
-
-        {bet.status === "open" && onAccept && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ display: "flex", gap: "8px", alignItems: "stretch" }}>
-              <div style={{ flex: 1, background: T.surface, border: `2px solid ${sideColor}44`, borderRadius: "10px", padding: "10px 8px", textAlign: "center" }}>
-                <div style={{ fontSize: "0.62rem", color: T.muted, marginBottom: "4px", fontWeight: 600 }}>@{bet.creator} bets</div>
-                <div style={{ fontSize: "1.3rem", fontWeight: 900, color: sideColor }}>{bet.side === "YES" ? "✅" : "❌"} {bet.side}</div>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.75rem", fontWeight: 900, color: T.dim, minWidth: "28px" }}>VS</div>
-              <div style={{ flex: 1, background: `${oppSideColor}0d`, border: `2px solid ${oppSideColor}66`, borderRadius: "10px", padding: "10px 8px", textAlign: "center" }}>
-                <div style={{ fontSize: "0.62rem", color: T.muted, marginBottom: "4px", fontWeight: 600 }}>You bet</div>
-                <div style={{ fontSize: "1.3rem", fontWeight: 900, color: oppSideColor }}>{oppSide === "YES" ? "✅" : "❌"} {oppSide}</div>
-              </div>
-            </div>
-            {!confirming ? (
-              <button onClick={() => setConfirming(true)} style={{ width: "100%", padding: "11px", background: T.surface, border: `2px solid ${T.green}`, borderRadius: "8px", color: T.green, fontSize: "0.85rem", fontWeight: 800, cursor: "pointer" }}>
-                Accept — I bet {oppSide} →
-              </button>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                <div style={{ padding: "10px 12px", background: `${oppSideColor}0d`, border: `1px solid ${oppSideColor}44`, borderRadius: "8px", fontSize: "0.78rem", color: T.text, textAlign: "center", lineHeight: 1.5 }}>
-                  ⚠️ Confirm: bet <strong style={{ color: oppSideColor }}>{oppSide}</strong> with <strong style={{ color: T.gold }}>{(bet.amount||0).toLocaleString()} $FREE</strong>
-                  <br /><span style={{ fontSize: "0.68rem", color: T.muted }}>Phantom will ask you to send tokens to escrow</span>
-                </div>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <button onClick={() => setConfirming(false)} style={{ flex: 1, padding: "10px", background: "transparent", border: `1px solid ${T.border}`, borderRadius: "8px", color: T.muted, fontSize: "0.8rem", fontWeight: 700, cursor: "pointer" }}>Cancel</button>
-                  <button onClick={() => { onAccept(bet); setConfirming(false); }} style={{ flex: 2, padding: "10px", background: `linear-gradient(135deg,${T.green},${T.greenDim})`, border: "none", borderRadius: "8px", color: "#0a1a0a", fontSize: "0.85rem", fontWeight: 800, cursor: "pointer" }}>
-                    ✅ Confirm — Send {(bet.amount||0).toLocaleString()} $FREE
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {bet.status === "active" && onClaim && (
-          <button onClick={() => onClaim(bet)} style={{ width: "100%", padding: "11px", background: `linear-gradient(135deg,${T.purple},${T.purpleDim})`, border: "none", borderRadius: "8px", color: "white", fontSize: "0.85rem", fontWeight: 800, cursor: "pointer" }}>
-            🏆 Claim Victory
-          </button>
-        )}
-
-        {bet.status === "pending_claim" && bet.claimedBy && (
-          <div style={{ padding: "9px 12px", background: `rgba(196,78,255,0.08)`, border: `1px solid ${T.purple}44`, borderRadius: "8px" }}>
-            <span style={{ fontSize: "0.73rem", color: T.purple, fontWeight: 600 }}>
-              ⏳ <strong>@{bet.claimedBy}</strong> claimed {bet.claimedSide} win · Awaiting admin review
-            </span>
-          </div>
-        )}
+  const pool         = (bet.amount || 0) * (bet.opponent ? 2 : 1);
+  const odd = side => {
+    const mine = bet.side === side, taken = mine || (bet.opponent && !mine);
+    const canPick = bet.status === "open" && onAccept && !mine;
+    const won = bet.status === "resolved" && bet.winner === side, lost = bet.status === "resolved" && bet.winner && bet.winner !== side;
+    return (
+      <div className={"fb-odd " + side.toLowerCase() + (canPick ? " pick" : "") + (won ? " won" : "") + (lost || (bet.status !== "open" && !taken) ? " taken" : "")}
+        onClick={canPick ? () => setConfirming(true) : undefined} role={canPick ? "button" : undefined}>
+        <span>{side}<small>{mine ? `@${bet.creator}` : bet.opponent ? `@${bet.opponent}` : "Take this side"}</small></span>
+        <span className="x">{won ? "🏆 WON" : "×1.90"}</span>
       </div>
+    );
+  };
+  return (
+    <div className="fb-mkt" style={{ animationDelay: `${delay}ms` }}>
+      <div className="hd">
+        <div className="fb-ava ava">{(bet.creator || "?").slice(0, 1).toUpperCase()}</div>
+        <div style={{ flex: 1, minWidth: 0 }}><div className="who">@{bet.creator}</div><div className="when">{timeStr}</div></div>
+        <Pill status={bet.status} />
+      </div>
+      <div className="q">{bet.desc}</div>
+      <div className="meta"><span>Stake <b>{(bet.amount || 0).toLocaleString()} $FREE</b></span><span>Pool <b>{pool.toLocaleString()}</b></span></div>
+      <div className="fb-odds">{odd("YES")}{odd("NO")}</div>
+
+      {bet.status === "open" && onAccept && confirming && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: 12 }}>
+          <div style={{ padding: "10px 12px", background: `${oppSideColor}12`, border: `1px solid ${oppSideColor}44`, borderRadius: "10px", fontSize: "0.8rem", color: T.text, textAlign: "center", lineHeight: 1.5 }}>
+            Take <strong style={{ color: oppSideColor }}>{oppSide}</strong> for <strong style={{ color: T.gold }}>{(bet.amount || 0).toLocaleString()} $FREE</strong> · win <strong style={{ color: T.green }}>{Math.floor((bet.amount || 0) * 1.9).toLocaleString()}</strong>
+            <br /><span style={{ fontSize: "0.7rem", color: T.muted }}>Phantom will ask you to send tokens to escrow</span>
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button onClick={() => setConfirming(false)} style={{ flex: 1, padding: "10px", background: "transparent", border: `1px solid ${T.border}`, borderRadius: "10px", color: T.muted, fontSize: "0.82rem", fontWeight: 700, cursor: "pointer" }}>Cancel</button>
+            <button onClick={() => { onAccept(bet); setConfirming(false); }} style={{ flex: 2, padding: "10px", background: `linear-gradient(135deg,${T.green},${T.greenDim})`, border: "none", borderRadius: "10px", color: "#04170d", fontSize: "0.86rem", fontWeight: 900, cursor: "pointer" }}>
+              Confirm {oppSide} · {(bet.amount || 0).toLocaleString()} $FREE
+            </button>
+          </div>
+        </div>
+      )}
+
+      {bet.status === "active" && onClaim && (
+        <button onClick={() => onClaim(bet)} style={{ width: "100%", marginTop: 12, padding: "11px", background: `linear-gradient(135deg,${T.purple},${T.purpleDim})`, border: "none", borderRadius: "10px", color: "white", fontSize: "0.86rem", fontWeight: 800, cursor: "pointer" }}>
+          🏆 Claim victory
+        </button>
+      )}
+
+      {bet.status === "pending_claim" && bet.claimedBy && (
+        <div style={{ marginTop: 12, padding: "9px 12px", background: `rgba(155,92,255,0.1)`, border: `1px solid ${T.purple}44`, borderRadius: "10px" }}>
+          <span style={{ fontSize: "0.74rem", color: T.purple, fontWeight: 600 }}>⏳ <strong>@{bet.claimedBy}</strong> claimed {bet.claimedSide} · awaiting admin review</span>
+        </div>
+      )}
     </div>
   );
 }
 
 // ─── Live Bets ────────────────────────────────────────────────────────────────
 function LiveBets({ bets, username, wallet, onConnectWallet }) {
+  const [filter, setFilter]           = useState("all");
   const [claimBet, setClaimBet]       = useState(null);
   const [proofUrl, setProofUrl]       = useState("");
   const [proofNote, setProofNote]     = useState("");
@@ -616,6 +618,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
 
   const open   = bets.filter(b => b.status === "open");
   const active = bets.filter(b => ["active","pending_claim"].includes(b.status));
+  const settled = bets.filter(b => ["resolved","draw"].includes(b.status));
 
   const handleAccept = async (bet) => {
     if (!wallet) { alert("Connect Phantom Wallet first!"); return; }
@@ -672,9 +675,16 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
         />
       )}
 
-      <div style={{ padding: "16px" }}>
+      <div>
+        <div className="fb-sec" style={{ marginBottom: 16 }}>
+          <div className="fb-filters">
+            {[["all", "All markets"], ["open", `Open · ${open.length}`], ["active", `In play · ${active.length}`], ["settled", "Settled"]].map(([k, l]) => (
+              <button key={k} className={"fb-filter" + (filter === k ? " on" : "")} onClick={() => setFilter(k)}>{l}</button>
+            ))}
+          </div>
+        </div>
         {!wallet && (
-          <div style={{ background: `rgba(196,78,255,0.08)`, border: `1px solid ${T.purple}44`, borderRadius: "10px", padding: "12px 14px", marginBottom: "16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ background: `rgba(155,92,255,0.08)`, border: `1px solid ${T.purple}44`, borderRadius: "10px", padding: "12px 14px", marginBottom: "16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div style={{ fontSize: "0.78rem", color: T.muted }}>Connect Phantom to accept bets & send tokens to escrow</div>
             <button onClick={onConnectWallet} style={{ padding: "8px 14px", background: `linear-gradient(135deg,${T.purple},${T.purpleDim})`, border: "none", borderRadius: "8px", color: "white", fontSize: "0.75rem", fontWeight: 700, cursor: "pointer" }}>
               🔗 Connect
@@ -682,20 +692,26 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
           </div>
         )}
 
-        <div style={{ marginBottom: "20px" }}>
-          <SectionHeader title="Open — Waiting for Opponent" count={open.length} />
+        {(filter === "all" || filter === "open") && <div style={{ marginBottom: "26px" }}>
+          <div className="fb-sec"><h3>Open — take the other side</h3><span className="cnt">{open.length}</span></div>
           {open.length === 0
-            ? <div style={{ textAlign: "center", padding: "24px", background: T.card, border: `1px solid ${T.border}`, borderRadius: "12px", color: T.muted, fontSize: "0.82rem" }}>No open bets right now.</div>
-            : <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>{open.map(b => <BetCard key={b.id} bet={b} onAccept={handleAccept} />)}</div>
+            ? <div className="fb-empty">No open markets right now. Create the first one!</div>
+            : <div className="fb-grid">{open.map((b, i) => <BetCard key={b.id} bet={b} onAccept={handleAccept} delay={i * 40} />)}</div>
           }
-        </div>
+        </div>}
 
-        <div style={{ marginBottom: "20px" }}>
-          <SectionHeader title="Active & Pending Claims" count={active.length} />
+        {filter === "settled" && <div style={{ marginBottom: "26px" }}>
+          <div className="fb-sec"><h3>Settled markets</h3><span className="cnt">{settled.length}</span></div>
+          {settled.length === 0 ? <div className="fb-empty">Nothing settled yet.</div>
+            : <div className="fb-grid">{settled.map((b, i) => <BetCard key={b.id} bet={b} delay={i * 40} />)}</div>}
+        </div>}
+
+        {(filter === "all" || filter === "active") && <div style={{ marginBottom: "26px" }}>
+          <div className="fb-sec"><h3>In play & claims</h3><span className="cnt">{active.length}</span></div>
           {active.length === 0
-            ? <div style={{ textAlign: "center", padding: "24px", background: T.card, border: `1px solid ${T.border}`, borderRadius: "12px", color: T.muted, fontSize: "0.82rem" }}>No active bets.</div>
+            ? <div className="fb-empty">No markets in play.</div>
             : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div className="fb-grid">
                 {active.map(b => (
                   <div key={b.id}>
                     <BetCard bet={b} onClaim={b.status === "active" ? (bet) => { setClaimBet(bet); setProofUrl(""); setProofNote(""); setSent(false); } : null} />
@@ -738,7 +754,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
               </div>
             )
           }
-        </div>
+        </div>}
       </div>
     </>
   );
@@ -1004,8 +1020,20 @@ function Onboarding({ onEnter }) {
   };
 
   return(
-    <div style={{minHeight:"100vh",background:T.bg,display:"flex",alignItems:"center",justifyContent:"center",padding:"24px",fontFamily:"'Outfit',sans-serif"}}>
-      <div style={{width:"100%",maxWidth:"360px",textAlign:"center"}}>
+    <div className="fb-onb">
+      <div className="art">
+        <div style={{display:"flex",alignItems:"center",gap:12}}><Logo size={48}/><b style={{fontSize:"1.1rem",letterSpacing:".14em"}}>FREEDOM BETS</b></div>
+        <h1>Bet on anything.<br/><em>Win in $FREEDOM.</em></h1>
+        <p>The peer-to-peer prediction market of Project Freedom. Pick a side, lock your stake, and let the winner take 95% of the pool.</p>
+        <div className="steps">
+          <div><i>1</i>Create a YES / NO market on anything</div>
+          <div><i>2</i>Another degen takes the other side</div>
+          <div><i>3</i>Winner shows proof, admin verifies</div>
+          <div><i>4</i>Payout: 95% of the pool to the winner</div>
+        </div>
+      </div>
+      <div className="form">
+      <div style={{width:"100%",maxWidth:"380px",textAlign:"center"}}>
         <div style={{display:"flex",justifyContent:"center",marginBottom:"20px"}}><Logo size={72}/></div>
         <div style={{fontSize:"2rem",fontWeight:900,color:T.text,letterSpacing:"-0.02em",lineHeight:1,marginBottom:"6px"}}>
           FREEDOM <span style={{color:T.purple}}>BETS</span>
@@ -1039,8 +1067,8 @@ function Onboarding({ onEnter }) {
           {error&&<div style={{marginTop:"8px",padding:"8px 12px",background:`rgba(255,77,106,0.08)`,border:`1px solid ${T.red}44`,borderRadius:"8px",fontSize:"0.75rem",color:T.red,fontWeight:600}}>❌ {error}</div>}
         </div>
 
-        {/* How it works */}
-        <div style={{background:T.surface,border:`1px solid ${T.border}`,borderRadius:"12px",padding:"14px",marginBottom:"20px",textAlign:"left"}}>
+        {/* How it works (the big panel on the left shows it on desktop) */}
+        <div className="howto" style={{background:T.surface,border:`1px solid ${T.border}`,borderRadius:"12px",padding:"14px",marginBottom:"20px",textAlign:"left"}}>
           <div style={{fontSize:"0.72rem",fontWeight:700,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:"10px"}}>📋 How it works</div>
           {[
             ["⚔️","Create a bet — tokens sent to escrow"],
@@ -1059,6 +1087,7 @@ function Onboarding({ onEnter }) {
           Enter Arena →
         </button>
         <div style={{marginTop:"10px",fontSize:"0.65rem",color:T.dim}}>Saved locally · No signup required</div>
+      </div>
       </div>
     </div>
   );
@@ -1091,7 +1120,11 @@ export default function App() {
     return()=>unsub();
   },[]);
 
+  useEffect(()=>{ bootMusic(); },[]);
+  useEffect(()=>{ window.scrollTo({top:0,behavior:"smooth"}); },[tab]);
+
   useEffect(()=>{
+    return;  // global styles now live in index.css
     const style=document.createElement("style");
     style.textContent=`
       @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap');
@@ -1137,17 +1170,32 @@ export default function App() {
     </div>
   );
 
+  const openBets=bets.filter(b=>b.status==="open");
   return(
-    <div style={{minHeight:"100vh",background:T.bg,color:T.text,maxWidth:"430px",margin:"0 auto",fontFamily:"'Outfit',sans-serif"}}>
-      <Ticker/>
-      <Header tab={tab} setTab={setTab} liveBets={liveBets} username={username} wallet={wallet} onLogout={handleLogout}/>
-      <StatsBar bets={bets}/>
-      <div style={{paddingBottom:"24px"}}>
-        {tab==="bet"  &&<BetForm username={username} wallet={wallet} onConnectWallet={handleConnectWallet}/>}
-        {tab==="live" &&<LiveBets bets={bets} username={username} wallet={wallet} onConnectWallet={handleConnectWallet}/>}
-        {tab==="board"&&<Leaderboard bets={bets}/>}
-        {tab==="admin"&&<AdminPanel bets={bets}/>}
-      </div>
+    <div className="fb-app">
+      <Sidebar tab={tab} setTab={setTab} liveBets={liveBets} username={username} wallet={wallet} onLogout={handleLogout} onConnectWallet={handleConnectWallet}/>
+      <main className="fb-main">
+        <Ticker/>
+        <TopBar tab={tab} liveBets={liveBets} wallet={wallet} onConnectWallet={handleConnectWallet}/>
+        <div className="fb-content" key={tab}>
+          {(tab==="bet"||tab==="live")&&<Hero bets={bets} onCta={tab==="bet"?()=>setTab("live"):null}/>}
+          <PausedNotice/>
+          {tab==="bet"&&(
+            <div className="fb-two">
+              <BetForm username={username} wallet={wallet} onConnectWallet={handleConnectWallet}/>
+              <div className="fb-side-panel">
+                <div className="fb-sec" style={{marginBottom:0}}><h3>🔥 Hot markets</h3><span className="cnt">{openBets.length}</span><div className="sp"/><button className="fb-filter" onClick={()=>setTab("live")}>See all</button></div>
+                {openBets.length===0?<div className="fb-empty">No open markets yet — yours could be the first.</div>
+                  :openBets.slice(0,3).map((b,i)=><BetCard key={b.id} bet={b} delay={i*60}/>)}
+              </div>
+            </div>
+          )}
+          {tab==="live" &&<LiveBets bets={bets} username={username} wallet={wallet} onConnectWallet={handleConnectWallet}/>}
+          {tab==="board"&&<Leaderboard bets={bets}/>}
+          {tab==="admin"&&<AdminPanel bets={bets}/>}
+        </div>
+      </main>
+      <BottomNav tab={tab} setTab={setTab} liveBets={liveBets}/>
     </div>
   );
 }

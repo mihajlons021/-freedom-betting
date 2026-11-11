@@ -5,6 +5,8 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { bootMusic, isMuted, setMuted, onMute } from "./music";
+import { Backdrop, HeroCarousel, PriceStrip, ActivityFeed, categoryOf, CATEGORY_LIST, confetti, coinPop } from "./fx";
+import "./fx.css";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const T = {
@@ -387,6 +389,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
       });
       setDepositStatus(null);
       setDone(true);
+      confetti();
       setDesc("");
       setCustomVal("");
       setCustomMode(false);
@@ -557,7 +560,7 @@ function BetCard({ bet, onClaim, onAccept, delay = 0 }) {
     const won = bet.status === "resolved" && bet.winner === side, lost = bet.status === "resolved" && bet.winner && bet.winner !== side;
     return (
       <div className={"fb-odd " + side.toLowerCase() + (canPick ? " pick" : "") + (won ? " won" : "") + (lost || (bet.status !== "open" && !taken) ? " taken" : "")}
-        onClick={canPick ? () => setConfirming(true) : undefined} role={canPick ? "button" : undefined}>
+        onClick={canPick ? e => { coinPop(e); setConfirming(true); } : undefined} role={canPick ? "button" : undefined}>
         <span>{side}<small>{mine ? `@${bet.creator}` : bet.opponent ? `@${bet.opponent}` : "Take this side"}</small></span>
         <span className="x">{won ? "🏆 WON" : "×1.90"}</span>
       </div>
@@ -570,8 +573,11 @@ function BetCard({ bet, onClaim, onAccept, delay = 0 }) {
         <div style={{ flex: 1, minWidth: 0 }}><div className="who">@{bet.creator}</div><div className="when">{timeStr}</div></div>
         <Pill status={bet.status} />
       </div>
+      <div className="catb">{categoryOf(bet.desc).icon} {categoryOf(bet.desc).label}</div>
       <div className="q">{bet.desc}</div>
       <div className="meta"><span>Stake <b>{(bet.amount || 0).toLocaleString()} $FREE</b></span><span>Pool <b>{pool.toLocaleString()}</b></span></div>
+      <div className="mlbl"><span>{bet.opponent ? "Fully matched" : "Waiting for a taker"}</span><span>{bet.opponent ? "100%" : "50%"}</span></div>
+      <div className="match"><i style={{ width: bet.opponent ? "100%" : "50%" }} /></div>
       <div className="fb-odds">{odd("YES")}{odd("NO")}</div>
 
       {bet.status === "open" && onAccept && confirming && (
@@ -607,6 +613,7 @@ function BetCard({ bet, onClaim, onAccept, delay = 0 }) {
 // ─── Live Bets ────────────────────────────────────────────────────────────────
 function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const [filter, setFilter]           = useState("all");
+  const [cat, setCat]                 = useState("all");
   const [claimBet, setClaimBet]       = useState(null);
   const [proofUrl, setProofUrl]       = useState("");
   const [proofNote, setProofNote]     = useState("");
@@ -616,9 +623,11 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const [depositMsg, setDepositMsg]   = useState("");
   const [depositBet, setDepositBet]   = useState(null);
 
-  const open   = bets.filter(b => b.status === "open");
-  const active = bets.filter(b => ["active","pending_claim"].includes(b.status));
-  const settled = bets.filter(b => ["resolved","draw"].includes(b.status));
+  const inCat  = b => cat === "all" || categoryOf(b.desc).id === cat;
+  const open   = bets.filter(b => b.status === "open" && inCat(b));
+  const active = bets.filter(b => ["active","pending_claim"].includes(b.status) && inCat(b));
+  const settled = bets.filter(b => ["resolved","draw"].includes(b.status) && inCat(b));
+  const catCount = id => bets.filter(b => id === "all" || categoryOf(b.desc).id === id).length;
 
   const handleAccept = async (bet) => {
     if (!wallet) { alert("Connect Phantom Wallet first!"); return; }
@@ -662,6 +671,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
       });
     } catch {}
     setSent(true);
+    confetti();
     setTimeout(() => { setSent(false); setClaimBet(null); setProofUrl(""); setProofNote(""); }, 2600);
   };
 
@@ -676,6 +686,13 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
       )}
 
       <div>
+        <div className="cat-row" style={{ marginBottom: 14 }}>
+          {[{ id: "all", label: "All", icon: "✦" }, ...CATEGORY_LIST].map(c => (
+            <button key={c.id} className={"cat" + (cat === c.id ? " on" : "")} onClick={() => setCat(c.id)}>
+              <span className="ci">{c.icon}</span>{c.label}<small>{catCount(c.id)}</small>
+            </button>
+          ))}
+        </div>
         <div className="fb-sec" style={{ marginBottom: 16 }}>
           <div className="fb-filters">
             {[["all", "All markets"], ["open", `Open · ${open.length}`], ["active", `In play · ${active.length}`], ["settled", "Settled"]].map(([k, l]) => (
@@ -1171,14 +1188,17 @@ export default function App() {
   );
 
   const openBets=bets.filter(b=>b.status==="open");
+  const heroStats={open:openBets.length,pool:bets.reduce((s,b)=>s+(b.amount||0)*(b.opponent?2:1),0),resolved:bets.filter(b=>["resolved","draw"].includes(b.status)).length};
   return(
     <div className="fb-app">
+      <Backdrop/>
       <Sidebar tab={tab} setTab={setTab} liveBets={liveBets} username={username} wallet={wallet} onLogout={handleLogout} onConnectWallet={handleConnectWallet}/>
       <main className="fb-main">
         <Ticker/>
         <TopBar tab={tab} liveBets={liveBets} wallet={wallet} onConnectWallet={handleConnectWallet}/>
+        <PriceStrip/>
         <div className="fb-content" key={tab}>
-          {(tab==="bet"||tab==="live")&&<Hero bets={bets} onCta={tab==="bet"?()=>setTab("live"):null}/>}
+          {(tab==="bet"||tab==="live")&&<HeroCarousel stats={heroStats} onBrowse={tab==="bet"?()=>setTab("live"):null} onCreate={tab==="live"?()=>setTab("bet"):null} onRanks={()=>setTab("board")}/>}
           <PausedNotice/>
           {tab==="bet"&&(
             <div className="fb-two">
@@ -1186,7 +1206,8 @@ export default function App() {
               <div className="fb-side-panel">
                 <div className="fb-sec" style={{marginBottom:0}}><h3>🔥 Hot markets</h3><span className="cnt">{openBets.length}</span><div className="sp"/><button className="fb-filter" onClick={()=>setTab("live")}>See all</button></div>
                 {openBets.length===0?<div className="fb-empty">No open markets yet — yours could be the first.</div>
-                  :openBets.slice(0,3).map((b,i)=><BetCard key={b.id} bet={b} delay={i*60}/>)}
+                  :openBets.slice(0,2).map((b,i)=><BetCard key={b.id} bet={b} delay={i*60}/>)}
+                <ActivityFeed bets={bets}/>
               </div>
             </div>
           )}

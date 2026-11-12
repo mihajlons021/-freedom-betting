@@ -1,5 +1,5 @@
 // pf-pay.js — Project Freedom stakes and payouts for the games (browser, no build step needed).
-// A copy of this file lives in every game, so no game loads payment code from another site.
+// Source of truth: freedom-payouts/public/pf-pay.js. A copy lives in every game, so no game loads payment code from another site.
 //
 //   const st = await pfStatus();                                   // escrow address, limits, on/off
 //   const { signature } = await pfDeposit({ game, room, amount, rpc, onStatus });   // player stakes

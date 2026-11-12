@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import {
-  collection, addDoc, onSnapshot, doc,
+  collection, onSnapshot, doc, setDoc,
   updateDoc, query, orderBy, serverTimestamp
 } from "firebase/firestore";
+import { pfStatus, pfDeposit, pfSign, pfSettle, pfInspect } from "./pf-pay.js";
 import { db } from "./firebase";
 import { bootMusic, isMuted, setMuted, onMute } from "./music";
 import { Backdrop, HeroCarousel, PriceStrip, ActivityFeed, categoryOf, CATEGORY_LIST, confetti, coinPop } from "./fx";
@@ -26,11 +27,9 @@ const T = {
 };
 
 const AMOUNTS      = [100, 500, 1000];
-const ESCROW       = "GynyDkXj8WVdP7XDL1nTekF7Azv7ebxA7RCMnY3a3tSu";
 const FREEDOM_MINT = "DGNPSiTrX5xnKcpVKBaXUsWBZbFuA2cJcb7fUJmoAJrd";
 const HELIUS_RPC   = "https://mainnet.helius-rpc.com/?api-key=45c09379-40fc-49f0-93a0-733d9d41d1a4";
 const PRIORITY_FEE = 500000;
-const API_KEY      = "DGN_FREEDOM_SECRET_2024_XKZP9";
 
 // ─── Phantom helpers (same pattern as Battleship) ─────────────────────────────
 async function connectPhantom() {
@@ -44,75 +43,14 @@ async function connectPhantom() {
   } catch { return null; }
 }
 
-// Real SPL token transfer — dynamic ESM import (same as Battleship)
-async function sendDepositToEscrow(amount, walletAddress, setStatus) {
-  // DEPOSITS_PAUSED (2026-11-06): escrow wallet compromised, do not take deposits.
-  setStatus("Deposits are temporarily paused for maintenance. No tokens were sent. Please try again later."); return { ok: false, err: "Deposits paused" };
-  if (!walletAddress) { setStatus("Connect wallet first!"); return { ok: false }; }
+// Stake: goes to the escrow announced by the payout server, tagged with this bet's id.
+async function sendDepositToEscrow(amount, betId, setStatus) {
   try {
-    setStatus("Loading Solana...");
-    const { Connection, PublicKey, Transaction, ComputeBudgetProgram } =
-      await import("https://esm.sh/@solana/web3.js@1.91.1");
-    const { getMint, getAssociatedTokenAddress, createTransferCheckedInstruction } =
-      await import("https://esm.sh/@solana/spl-token@0.4.6");
-
-    setStatus("Connecting to network...");
-    const connection  = new Connection(HELIUS_RPC, "confirmed");
-    const fromPubkey  = new PublicKey(walletAddress);
-    const toPubkey    = new PublicKey(ESCROW);
-    const mintPubkey  = new PublicKey(FREEDOM_MINT);
-
-    setStatus("Getting token info...");
-    const mintInfo = await getMint(connection, mintPubkey);
-    const decimals = mintInfo.decimals;
-    const amountBN = BigInt(Math.floor(amount * Math.pow(10, decimals)));
-
-    const fromATA = await getAssociatedTokenAddress(mintPubkey, fromPubkey);
-    const toATA   = await getAssociatedTokenAddress(mintPubkey, toPubkey);
-
-    setStatus("Preparing transaction...");
-    const { blockhash } = await connection.getLatestBlockhash("finalized");
-    const tx = new Transaction();
-    tx.recentBlockhash = blockhash;
-    tx.feePayer = fromPubkey;
-    tx.add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_FEE }));
-    tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200000 }));
-    tx.add(createTransferCheckedInstruction(fromATA, mintPubkey, toATA, fromPubkey, amountBN, decimals));
-
-    setStatus("Approve in Phantom...");
-    const { signature } = await window.solana.signAndSendTransaction(tx);
-
-    setStatus("Confirming on blockchain...");
-    let confirmed = false;
-    for (let i = 0; i < 40; i++) {
-      await new Promise(r => setTimeout(r, 1500));
-      const status = await connection.getSignatureStatus(signature, { searchTransactionHistory: true });
-      const conf = status?.value?.confirmationStatus;
-      if (conf === "confirmed" || conf === "finalized") { confirmed = true; break; }
-      if (status?.value?.err) throw new Error("TX failed on chain");
-    }
-    if (!confirmed) throw new Error("Timeout — check Solana Explorer");
-
-    setStatus("Deposit confirmed! ✅");
-    return { ok: true, signature };
+    const r = await pfDeposit({ game: "bets", room: betId, amount, rpc: HELIUS_RPC, onStatus: setStatus });
+    return { ok: true, signature: r.signature, wallet: r.wallet };
   } catch (e) {
     setStatus("Error: " + e.message);
     return { ok: false, err: e.message };
-  }
-}
-
-// Payout — calls server-side API (same pattern as Battleship)
-async function triggerPayout(betId, winnerWallet, amount) {
-  try {
-    const res = await fetch("/api/payout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": API_KEY },
-      body: JSON.stringify({ betId, winnerWallet, amount }),
-    });
-    const data = await res.json();
-    return data;
-  } catch (e) {
-    return { success: false, error: e.message };
   }
 }
 
@@ -162,7 +100,7 @@ function DepositOverlay({ amount, status, onAbort }) {
       {/* Escrow address */}
       <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: "8px", padding: "10px 14px", marginBottom: "20px", maxWidth: "340px", width: "100%" }}>
         <div style={{ fontSize: "0.62rem", color: T.muted, marginBottom: "4px", letterSpacing: "0.1em" }}>ESCROW ADDRESS</div>
-        <div style={{ fontSize: "0.7rem", color: T.green, fontFamily: "monospace", wordBreak: "break-all" }}>Deposits paused for maintenance</div>
+        <div style={{ fontSize: "0.7rem", color: T.green, fontFamily: "monospace", wordBreak: "break-all" }}>Checked by the Project Freedom payout server</div>
       </div>
 
       {/* Status */}
@@ -209,6 +147,7 @@ function Pill({ status }) {
     pending_claim: { label: "Claim Pending", bg: "rgba(196,78,255,0.12)",  color: T.purple },
     resolved:      { label: "Resolved",      bg: "rgba(122,128,160,0.1)",  color: T.muted  },
     draw:          { label: "Draw",          bg: "rgba(122,128,160,0.1)",  color: T.muted  },
+    cancelled:     { label: "Cancelled",     bg: "rgba(122,128,160,0.1)",  color: T.muted  },
   };
   const s = map[status] || map.open;
   return (
@@ -306,6 +245,9 @@ function Hero({ bets, onCta }) {
 }
 
 function PausedNotice() {
+  const [on, setOn] = useState(true);
+  useEffect(() => { pfStatus().then(st => setOn(!!st.enabled)).catch(() => setOn(false)); }, []);
+  if (on) return null;
   return <div className="fb-notice"><span style={{ fontSize: "1.2rem" }}>🔒</span><div><b>Token deposits are paused</b> while we upgrade the escrow. You can browse markets and rankings; placing and accepting bets will open again soon.</div></div>;
 }
 
@@ -356,7 +298,8 @@ function BetForm({ username, wallet, onConnectWallet }) {
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
 
-    const result = await sendDepositToEscrow(effectiveAmount, wallet, (msg) => {
+    const ref = doc(collection(db, "bets"));
+    const result = await sendDepositToEscrow(effectiveAmount, ref.id, (msg) => {
       setDepositMsg(msg);
     });
 
@@ -368,12 +311,12 @@ function BetForm({ username, wallet, onConnectWallet }) {
 
     // Deposit confirmed — save bet to Firebase
     try {
-      await addDoc(collection(db, "bets"), {
+      await setDoc(ref, {
         desc:          desc.trim(),
         amount:        effectiveAmount,
         side:          side,
         creator:       username,
-        creatorWallet: wallet,
+        creatorWallet: result.wallet,
         creatorTx:     result.signature,
         opponent:      null,
         opponentWallet: null,
@@ -384,7 +327,6 @@ function BetForm({ username, wallet, onConnectWallet }) {
         proofUrl:      null,
         proofNote:     null,
         winner:        null,
-        escrow:        ESCROW,
         createdAt:     serverTimestamp(),
       });
       setDepositStatus(null);
@@ -520,7 +462,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
             ["Your stake",       `${effectiveAmount.toLocaleString()} $FREE`,        T.text  ],
             ["Potential return", `${(effectiveAmount*1.9).toLocaleString()} $FREE`,  T.green ],
             ["Platform fee",     "5%",                                                T.muted ],
-            ["Escrow",           `${ESCROW.slice(0,8)}...${ESCROW.slice(-6)}`,       T.muted ],
+            ["Payout",           "Verified on-chain",                                 T.muted ],
           ].map(([k, v, c]) => (
             <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${T.border}` }}>
               <span style={{ fontSize: "0.78rem", color: T.muted }}>{k}</span>
@@ -548,7 +490,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
 }
 
 // ─── Bet Card ─────────────────────────────────────────────────────────────────
-function BetCard({ bet, onClaim, onAccept, delay = 0 }) {
+function BetCard({ bet, onClaim, onAccept, onRefund, delay = 0 }) {
   const [confirming, setConfirming] = useState(false);
   const oppSide      = bet.side === "YES" ? "NO" : "YES";
   const oppSideColor = bet.side === "YES" ? T.red : T.green;
@@ -595,6 +537,13 @@ function BetCard({ bet, onClaim, onAccept, delay = 0 }) {
         </div>
       )}
 
+      {bet.status === "open" && onRefund && (() => {
+        const age = bet.createdAt?.toMillis ? (Date.now() - bet.createdAt.toMillis()) / 60000 : 0;
+        return age >= 31
+          ? <button onClick={() => onRefund(bet)} style={{ width: "100%", marginTop: 12, padding: "10px", background: "transparent", border: `1px solid ${T.border}`, borderRadius: "10px", color: T.muted, fontSize: "0.8rem", fontWeight: 700, cursor: "pointer" }}>↩ Cancel bet & get my stake back</button>
+          : <div style={{ marginTop: 10, fontSize: "0.7rem", color: T.muted, textAlign: "center" }}>No taker yet · you can cancel and get your stake back {Math.max(1, Math.ceil(31 - age))} min from now</div>;
+      })()}
+
       {bet.status === "active" && onClaim && (
         <button onClick={() => onClaim(bet)} style={{ width: "100%", marginTop: 12, padding: "11px", background: `linear-gradient(135deg,${T.purple},${T.purpleDim})`, border: "none", borderRadius: "10px", color: "white", fontSize: "0.86rem", fontWeight: 800, cursor: "pointer" }}>
           🏆 Claim victory
@@ -635,7 +584,8 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
 
-    const result = await sendDepositToEscrow(bet.amount, wallet, (msg) => {
+    if (bet.creatorWallet === wallet) { alert("You can't take your own bet."); return; }
+    const result = await sendDepositToEscrow(bet.amount, bet.id, (msg) => {
       setDepositMsg(msg);
     });
 
@@ -647,11 +597,21 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
     await updateDoc(doc(db, "bets", bet.id), {
       status:         "active",
       opponent:       username,
-      opponentWallet: wallet,
+      opponentWallet: result.wallet,
       opponentTx:     result.signature,
     });
     setDepositStatus(null);
     setDepositBet(null);
+  };
+
+  const handleRefund = async (bet) => {
+    if (!window.confirm(`Cancel this bet and get your ${bet.amount} $FREE back?`)) return;
+    try {
+      const s = await pfSign({ game: "bets", room: bet.id, result: "refund", deposits: [bet.creatorTx] });
+      const r = await pfSettle({ game: "bets", room: bet.id, result: "refund", deposits: [bet.creatorTx], signatures: { [s.wallet]: s.signature } });
+      await updateDoc(doc(db, "bets", bet.id), { status: "cancelled", payoutTx: r.signature });
+      alert("Your stake is on its way back ✅");
+    } catch (e) { alert(e.message); }
   };
 
   const handleSubmitClaim = async () => {
@@ -713,7 +673,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
           <div className="fb-sec"><h3>Open — take the other side</h3><span className="cnt">{open.length}</span></div>
           {open.length === 0
             ? <div className="fb-empty">No open markets right now. Create the first one!</div>
-            : <div className="fb-grid">{open.map((b, i) => <BetCard key={b.id} bet={b} onAccept={handleAccept} delay={i * 40} />)}</div>
+            : <div className="fb-grid">{open.map((b, i) => <BetCard key={b.id} bet={b} onAccept={handleAccept} onRefund={b.creatorWallet && b.creatorWallet === wallet ? handleRefund : null} delay={i * 40} />)}</div>
           }
         </div>}
 
@@ -855,59 +815,49 @@ function PlayerSide({ name, side, amount, walletAddr }) {
 }
 
 function AdminPanel({ bets }) {
-  const [pin,setPin]           = useState("");
-  const [ok,setOk]             = useState(false);
-  const [err,setErr]           = useState(false);
+  const [admin,setAdmin]       = useState(null);
+  const [st,setSt]             = useState(null);
   const [verdict,setVerdict]   = useState({});
   const [confirmed,setConf]    = useState({});
   const [payoutMsg,setPayoutMsg] = useState({});
+  useEffect(()=>{ pfStatus().then(setSt).catch(()=>setSt({})); },[]);
 
   const pending  = bets.filter(b=>b.status==="pending_claim");
   const resolved = bets.filter(b=>["resolved","draw"].includes(b.status));
+  const ok = !!admin && !!st?.admin && admin === st.admin;
+  const say = (id, m) => setPayoutMsg(p=>({...p,[id]:m}));
 
-  const unlock=()=>{if(pin==="752928"){setOk(true);setErr(false);}else{setErr(true);setPin("");}};
-
+  // The verdict is signed by the owner's wallet. The server pays only the two wallets that really
+  // staked on this bet, read from the blockchain, so a changed database entry can't redirect money.
   const handleResolve = async (bet) => {
     const v = verdict[bet.id]; if (!v) return;
-
-    // Update Firebase status
-    await updateDoc(doc(db,"bets",bet.id),{
-      status: v==="DRAW"?"draw":"resolved",
-      winner: v==="DRAW"?null:v,
-    });
-    setConf(p=>({...p,[bet.id]:v}));
-
-    // Trigger payout if not a draw
-    if (v !== "DRAW") {
-      // Determine winner wallet
-      const winnerWallet = v === bet.side ? bet.creatorWallet : bet.opponentWallet;
-      if (!winnerWallet) {
-        setPayoutMsg(p=>({...p,[bet.id]:"⚠️ Winner wallet not found — pay manually"}));
-        return;
-      }
-      setPayoutMsg(p=>({...p,[bet.id]:"Processing payout..."}));
-      const result = await triggerPayout(bet.id, winnerWallet, bet.amount);
-      if (result.success) {
-        setPayoutMsg(p=>({...p,[bet.id]:`✅ PAID! ${(bet.amount*2*0.95).toFixed(0)} $FREE → TX: ${result.signature?.slice(0,8)}...`}));
-      } else {
-        setPayoutMsg(p=>({...p,[bet.id]:`❌ Payout error: ${result.error}`}));
-      }
-    } else {
-      setPayoutMsg(p=>({...p,[bet.id]:"🤝 Draw — tokens returned to both players manually"}));
-    }
+    try {
+      const deps = [bet.creatorTx, bet.opponentTx];
+      if (!deps.every(Boolean)) { say(bet.id, "⚠️ This bet has no stake from both sides."); return; }
+      say(bet.id, "Checking both stakes on the blockchain…");
+      const chk = await pfInspect({ game: "bets", room: bet.id, deposits: deps });
+      const bad = chk.find(d => !d.ok); if (bad || chk.length !== 2) { say(bet.id, "❌ " + (bad?.error || "Stakes not found.")); return; }
+      if (chk.some(d => d.paid)) { say(bet.id, "❌ This bet was already paid out."); return; }
+      const creator = chk.find(d => d.sig === bet.creatorTx).player, opponent = chk.find(d => d.sig === bet.opponentTx).player;
+      const result = v === "DRAW" ? "draw" : (v === bet.side ? creator : opponent);
+      say(bet.id, "Sign the verdict in Phantom…");
+      const sg = await pfSign({ game: "bets", room: bet.id, result, deposits: deps });
+      const r = await pfSettle({ game: "bets", room: bet.id, result, deposits: deps, signatures: { [sg.wallet]: sg.signature } }, m => say(bet.id, m));
+      await updateDoc(doc(db,"bets",bet.id),{ status: v==="DRAW"?"draw":"resolved", winner: v==="DRAW"?null:v, payoutTx: r.signature });
+      setConf(p=>({...p,[bet.id]:v}));
+      say(bet.id, v==="DRAW" ? `🤝 Stakes returned · TX ${r.signature.slice(0,8)}…` : `✅ PAID ${r.transfers[0].amount} $FREE → ${result.slice(0,4)}…${result.slice(-4)} · TX ${r.signature.slice(0,8)}…`);
+    } catch (e) { say(bet.id, "❌ " + e.message); }
   };
 
   if(!ok)return(
     <div style={{padding:"52px 24px",textAlign:"center"}}>
       <Logo size={58}/>
       <div style={{fontSize:"1.3rem",fontWeight:800,color:T.text,marginTop:"14px"}}>Admin Panel</div>
-      <div style={{fontSize:"0.78rem",color:T.muted,marginBottom:"28px",marginTop:"4px"}}>Enter your PIN to access</div>
-      <input type="password" value={pin} onChange={e=>{setPin(e.target.value);setErr(false);}} onKeyDown={e=>e.key==="Enter"&&unlock()} placeholder="••••"
-        style={{width:"160px",padding:"14px",display:"block",margin:"0 auto 10px",background:T.card,border:`2px solid ${err?T.red:T.border}`,borderRadius:"10px",color:T.text,fontSize:"1.5rem",textAlign:"center",letterSpacing:"0.4em",outline:"none",fontFamily:"inherit"}}
-      />
-      {err&&<div style={{fontSize:"0.78rem",color:T.red,fontWeight:600,marginBottom:"12px"}}>❌ Incorrect PIN</div>}
-      <button onClick={unlock} style={{padding:"13px 36px",background:`linear-gradient(135deg,${T.purple},${T.purpleDim})`,border:"none",borderRadius:"10px",color:"white",fontSize:"0.95rem",fontWeight:800,cursor:"pointer",boxShadow:`0 4px 16px ${T.purple}44`}}>
-        Unlock Admin →
+      <div style={{fontSize:"0.78rem",color:T.muted,marginBottom:"28px",marginTop:"4px"}}>
+        {!st ? "Loading…" : !st.admin ? "The owner wallet is not set on the payout server yet." : admin ? "This wallet is not the owner wallet." : "Connect the owner wallet in Phantom"}
+      </div>
+      <button onClick={async()=>setAdmin(await connectPhantom())} style={{padding:"13px 36px",background:`linear-gradient(135deg,${T.purple},${T.purpleDim})`,border:"none",borderRadius:"10px",color:"white",fontSize:"0.95rem",fontWeight:800,cursor:"pointer",boxShadow:`0 4px 16px ${T.purple}44`}}>
+        Connect owner wallet →
       </button>
     </div>
   );
@@ -917,7 +867,7 @@ function AdminPanel({ bets }) {
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"16px"}}>
         <div>
           <div style={{fontSize:"1.1rem",fontWeight:800,color:T.text}}>Claim Review</div>
-          <div style={{fontSize:"0.73rem",color:T.muted,marginTop:"2px"}}>Review claims · Payout auto-triggers on resolve</div>
+          <div style={{fontSize:"0.73rem",color:T.muted,marginTop:"2px"}}>Review claims · your Phantom signature releases the payout</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:"6px",background:"rgba(45,255,126,0.08)",border:`1px solid ${T.green}33`,borderRadius:"20px",padding:"5px 10px"}}>
           <span style={{width:"6px",height:"6px",borderRadius:"50%",background:T.green,animation:"pulse 1.5s infinite",flexShrink:0}}/>
@@ -966,7 +916,7 @@ function AdminPanel({ bets }) {
                       ))}
                     </div>
                     <button onClick={()=>handleResolve(bet)} disabled={!verdict[bet.id]} style={{width:"100%",padding:"14px",background:verdict[bet.id]?`linear-gradient(135deg,${T.purple},${T.purpleDim})`:T.dim,border:"none",borderRadius:"10px",color:verdict[bet.id]?"white":T.muted,fontSize:"0.9rem",fontWeight:800,cursor:verdict[bet.id]?"pointer":"not-allowed",transition:"all 0.2s",boxShadow:verdict[bet.id]?`0 4px 16px ${T.purple}44`:"none"}}>
-                      {verdict[bet.id]?`⚡ Confirm — ${verdict[bet.id]==="DRAW"?"Declare Draw":`${verdict[bet.id]} Wins · Auto Payout`}`:"Select a verdict first"}
+                      {verdict[bet.id]?`⚡ Sign — ${verdict[bet.id]==="DRAW"?"Draw · return both stakes":`${verdict[bet.id]} Wins · pay winner`}`:"Select a verdict first"}
                     </button>
                   </>
                 ):(

@@ -248,7 +248,7 @@ function PausedNotice() {
   const [on, setOn] = useState(true);
   useEffect(() => { pfStatus().then(st => setOn(!!st.enabled)).catch(() => setOn(false)); }, []);
   if (on) return null;
-  return <div className="fb-notice"><span style={{ fontSize: "1.2rem" }}>🔒</span><div><b>Token deposits are paused</b> while we upgrade the escrow. You can browse markets and rankings; placing and accepting bets will open again soon.</div></div>;
+  return <div className="fb-notice"><span style={{ fontSize: "1.2rem" }}>🔒</span><div><b>Token bets are paused</b> while we upgrade the escrow. <b>Free bets are open</b>: pick 🎮 Free when you place a bet.</div></div>;
 }
 
 function BottomNav({ tab, setTab, liveBets }) {
@@ -280,6 +280,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
   const [amount, setAmount]         = useState(500);
   const [customMode, setCustomMode] = useState(false);
   const [customVal, setCustomVal]   = useState("");
+  const [free, setFree]             = useState(false);
   const [side, setSide]             = useState("YES");
   const [done, setDone]             = useState(false);
   const [loading, setLoading]       = useState(false);
@@ -287,11 +288,20 @@ function BetForm({ username, wallet, onConnectWallet }) {
   const [depositStatus, setDepositStatus] = useState(null); // null = no overlay
   const [depositMsg, setDepositMsg] = useState("");
 
-  const effectiveAmount = customMode ? (parseInt(customVal) || 0) : amount;
-  const amountValid     = effectiveAmount >= 1;
+  const effectiveAmount = free ? 0 : customMode ? (parseInt(customVal) || 0) : amount;
+  const amountValid     = free || effectiveAmount >= 1;
 
   const handleSubmit = async () => {
     if (!desc.trim() || !amountValid) return;
+    if (free) {                          // just for fun: no tokens, no wallet needed
+      await setDoc(doc(collection(db, "bets")), {
+        desc: desc.trim(), amount: 0, free: true, side, creator: username, creatorWallet: wallet || null, creatorTx: null,
+        opponent: null, opponentWallet: null, opponentTx: null, status: "open", claimedBy: null, claimedSide: null,
+        proofUrl: null, proofNote: null, winner: null, createdAt: serverTimestamp(),
+      });
+      setDone(true); confetti(); setDesc(""); setTimeout(() => setDone(false), 3000);
+      return;
+    }
     if (!wallet) { alert("Connect Phantom Wallet first!"); return; }
 
     // Show deposit overlay
@@ -411,13 +421,17 @@ function BetForm({ username, wallet, onConnectWallet }) {
           </div>
           <div style={{ padding: "14px" }}>
             <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
+              <button onClick={() => { setFree(true); setCustomMode(false); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: free ? "rgba(255,201,77,0.12)" : T.surface, border: `2px solid ${free ? T.gold : T.border}`, borderRadius: "10px", color: free ? T.gold : T.muted, fontSize: "0.9rem", fontWeight: 800, cursor: "pointer" }}>
+                🎮
+                <div style={{ fontSize: "0.58rem", fontWeight: 600, marginTop: "2px", opacity: 0.8 }}>Free</div>
+              </button>
               {AMOUNTS.map(a => (
-                <button key={a} onClick={() => { setAmount(a); setCustomMode(false); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: !customMode && amount === a ? "rgba(45,255,126,0.1)" : T.surface, border: `2px solid ${!customMode && amount === a ? T.green : T.border}`, borderRadius: "10px", color: !customMode && amount === a ? T.green : T.muted, fontSize: "1.05rem", fontWeight: 800, cursor: "pointer", transition: "all 0.18s" }}>
+                <button key={a} onClick={() => { setAmount(a); setFree(false); setCustomMode(false); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: !free && !customMode && amount === a ? "rgba(45,255,126,0.1)" : T.surface, border: `2px solid ${!customMode && amount === a ? T.green : T.border}`, borderRadius: "10px", color: !customMode && amount === a ? T.green : T.muted, fontSize: "1.05rem", fontWeight: 800, cursor: "pointer", transition: "all 0.18s" }}>
                   {a.toLocaleString()}
                   <div style={{ fontSize: "0.58rem", fontWeight: 600, marginTop: "2px", opacity: 0.7 }}>$FREE</div>
                 </button>
               ))}
-              <button onClick={() => { setCustomMode(true); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: customMode ? "rgba(196,78,255,0.1)" : T.surface, border: `2px solid ${customMode ? T.purple : T.border}`, borderRadius: "10px", color: customMode ? T.purple : T.muted, fontSize: "0.72rem", fontWeight: 800, cursor: "pointer", transition: "all 0.18s" }}>
+              <button onClick={() => { setCustomMode(true); setFree(false); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: customMode ? "rgba(196,78,255,0.1)" : T.surface, border: `2px solid ${customMode ? T.purple : T.border}`, borderRadius: "10px", color: customMode ? T.purple : T.muted, fontSize: "0.72rem", fontWeight: 800, cursor: "pointer", transition: "all 0.18s" }}>
                 ✏️
                 <div style={{ fontSize: "0.58rem", fontWeight: 600, marginTop: "2px", opacity: 0.8 }}>Custom</div>
               </button>
@@ -471,15 +485,15 @@ function BetForm({ username, wallet, onConnectWallet }) {
           ))}
         </div>
 
-        <button onClick={handleSubmit} disabled={loading || !desc.trim() || !amountValid || !wallet} style={{
+        <button onClick={handleSubmit} disabled={loading || !desc.trim() || !amountValid || (!wallet && !free)} style={{
           width: "100%", padding: "16px",
-          background: done ? T.greenDim : (!desc.trim() || !amountValid || !wallet) ? T.dim : `linear-gradient(135deg,${T.purple},${T.purpleDim})`,
+          background: done ? T.greenDim : (!desc.trim() || !amountValid || (!wallet && !free)) ? T.dim : `linear-gradient(135deg,${T.purple},${T.purpleDim})`,
           border: "none", borderRadius: "12px", color: "white",
           fontSize: "1rem", fontWeight: 800,
-          cursor: (desc.trim() && amountValid && wallet) ? "pointer" : "not-allowed",
+          cursor: (desc.trim() && amountValid && (wallet || free)) ? "pointer" : "not-allowed",
           transition: "all 0.3s",
         }}>
-          {done ? "✅  Bet Placed & Deposited!" : !wallet ? "🔗 Connect Wallet First" : `Lock ${effectiveAmount.toLocaleString()} $FREE → Escrow`}
+          {done ? "✅  Bet Placed!" : free ? "🎮 Place free bet · just for fun" : !wallet ? "🔗 Connect Wallet First" : `Lock ${effectiveAmount.toLocaleString()} $FREE → Escrow`}
         </button>
         <div style={{ textAlign: "center", marginTop: "8px", fontSize: "0.68rem", color: T.dim }}>
           🔐 Real SPL token transfer · Phantom · Solana Mainnet
@@ -517,7 +531,7 @@ function BetCard({ bet, onClaim, onAccept, onRefund, delay = 0 }) {
       </div>
       <div className="catb">{categoryOf(bet.desc).icon} {categoryOf(bet.desc).label}</div>
       <div className="q">{bet.desc}</div>
-      <div className="meta"><span>Stake <b>{(bet.amount || 0).toLocaleString()} $FREE</b></span><span>Pool <b>{pool.toLocaleString()}</b></span></div>
+      <div className="meta">{bet.free ? <><span>Stake <b>🎮 Free bet</b></span><span>Just for fun</span></> : <><span>Stake <b>{(bet.amount || 0).toLocaleString()} $FREE</b></span><span>Pool <b>{pool.toLocaleString()}</b></span></>}</div>
       <div className="mlbl"><span>{bet.opponent ? "Fully matched" : "Waiting for a taker"}</span><span>{bet.opponent ? "100%" : "50%"}</span></div>
       <div className="match"><i style={{ width: bet.opponent ? "100%" : "50%" }} /></div>
       <div className="fb-odds">{odd("YES")}{odd("NO")}</div>
@@ -526,7 +540,7 @@ function BetCard({ bet, onClaim, onAccept, onRefund, delay = 0 }) {
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: 12 }}>
           <div style={{ padding: "10px 12px", background: `${oppSideColor}12`, border: `1px solid ${oppSideColor}44`, borderRadius: "10px", fontSize: "0.8rem", color: T.text, textAlign: "center", lineHeight: 1.5 }}>
             Take <strong style={{ color: oppSideColor }}>{oppSide}</strong> for <strong style={{ color: T.gold }}>{(bet.amount || 0).toLocaleString()} $FREE</strong> · win <strong style={{ color: T.green }}>{Math.floor((bet.amount || 0) * 1.9).toLocaleString()}</strong>
-            <br /><span style={{ fontSize: "0.7rem", color: T.muted }}>Phantom will ask you to send tokens to escrow</span>
+            <br /><span style={{ fontSize: "0.7rem", color: T.muted }}>{bet.free ? "Free bet: no tokens move" : "Phantom will ask you to send tokens to escrow"}</span>
           </div>
           <div style={{ display: "flex", gap: "8px" }}>
             <button onClick={() => setConfirming(false)} style={{ flex: 1, padding: "10px", background: "transparent", border: `1px solid ${T.border}`, borderRadius: "10px", color: T.muted, fontSize: "0.82rem", fontWeight: 700, cursor: "pointer" }}>Cancel</button>
@@ -579,11 +593,16 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const catCount = id => bets.filter(b => id === "all" || categoryOf(b.desc).id === id).length;
 
   const handleAccept = async (bet) => {
-    if (!wallet) { alert("Connect Phantom Wallet first!"); return; }
+    if (!wallet && !bet.free) { alert("Connect Phantom Wallet first!"); return; }
     setDepositBet(bet);
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
 
+    if (bet.free) {
+      if (bet.creator === username) { alert("You can't take your own bet."); return; }
+      await updateDoc(doc(db, "bets", bet.id), { status: "active", opponent: username, opponentWallet: wallet || null, opponentTx: null });
+      return;
+    }
     if (bet.creatorWallet === wallet) { alert("You can't take your own bet."); return; }
     const result = await sendDepositToEscrow(bet.amount, bet.id, (msg) => {
       setDepositMsg(msg);
@@ -673,7 +692,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
           <div className="fb-sec"><h3>Open — take the other side</h3><span className="cnt">{open.length}</span></div>
           {open.length === 0
             ? <div className="fb-empty">No open markets right now. Create the first one!</div>
-            : <div className="fb-grid">{open.map((b, i) => <BetCard key={b.id} bet={b} onAccept={handleAccept} onRefund={b.creatorWallet && b.creatorWallet === wallet ? handleRefund : null} delay={i * 40} />)}</div>
+            : <div className="fb-grid">{open.map((b, i) => <BetCard key={b.id} bet={b} onAccept={handleAccept} onRefund={!b.free && b.creatorWallet && b.creatorWallet === wallet ? handleRefund : null} delay={i * 40} />)}</div>
           }
         </div>}
 
@@ -831,6 +850,11 @@ function AdminPanel({ bets }) {
   // staked on this bet, read from the blockchain, so a changed database entry can't redirect money.
   const handleResolve = async (bet) => {
     const v = verdict[bet.id]; if (!v) return;
+    if (bet.free) {
+      await updateDoc(doc(db,"bets",bet.id),{ status: v==="DRAW"?"draw":"resolved", winner: v==="DRAW"?null:v });
+      setConf(p=>({...p,[bet.id]:v})); say(bet.id, "🎮 Free bet resolved");
+      return;
+    }
     try {
       const deps = [bet.creatorTx, bet.opponentTx];
       if (!deps.every(Boolean)) { say(bet.id, "⚠️ This bet has no stake from both sides."); return; }

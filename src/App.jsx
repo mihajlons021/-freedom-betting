@@ -28,7 +28,9 @@ const T = {
 
 const AMOUNTS      = [100, 500, 1000];
 const FREEDOM_MINT = "DGNPSiTrX5xnKcpVKBaXUsWBZbFuA2cJcb7fUJmoAJrd";
-const HELIUS_RPC   = "https://mainnet.helius-rpc.com/?api-key=45c09379-40fc-49f0-93a0-733d9d41d1a4";
+// Solana RPC for staking. Set VITE_SOLANA_RPC in Vercel env (never commit the key).
+// The public mainnet RPC rejects browser requests (403), so this must be set in production.
+const SOLANA_RPC   = import.meta.env.VITE_SOLANA_RPC || undefined;
 const PRIORITY_FEE = 500000;
 
 // ─── Phantom helpers (same pattern as Battleship) ─────────────────────────────
@@ -46,7 +48,7 @@ async function connectPhantom() {
 // Stake: goes to the escrow announced by the payout server, tagged with this bet's id.
 async function sendDepositToEscrow(amount, betId, setStatus) {
   try {
-    const r = await pfDeposit({ game: "bets", room: betId, amount, rpc: HELIUS_RPC, onStatus: setStatus });
+    const r = await pfDeposit({ game: "bets", room: betId, amount, rpc: SOLANA_RPC, onStatus: setStatus });
     return { ok: true, signature: r.signature, wallet: r.wallet };
   } catch (e) {
     setStatus("Error: " + e.message);

@@ -23,3 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Environment files (secrets must never be committed)
+.env
+.env.*
+!.env.example

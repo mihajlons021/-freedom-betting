@@ -644,13 +644,6 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
       proofUrl:    proofUrl,
       proofNote:   proofNote,
     });
-    try {
-      await fetch("/api/notify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ betDesc: claimBet.desc, claimedBy: username, claimedSide: claimSide, proofUrl, proofNote }),
-      });
-    } catch {}
     setSent(true);
     confetti();
     setTimeout(() => { setSent(false); setClaimBet(null); setProofUrl(""); setProofNote(""); }, 2600);

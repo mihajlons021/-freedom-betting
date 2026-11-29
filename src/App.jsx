@@ -33,14 +33,12 @@ const FREEDOM_MINT = "DGNPSiTrX5xnKcpVKBaXUsWBZbFuA2cJcb7fUJmoAJrd";
 const SOLANA_RPC   = import.meta.env.VITE_SOLANA_RPC || undefined;
 const PRIORITY_FEE = 500000;
 
-// ─── Phantom helpers (same pattern as Battleship) ─────────────────────────────
+// ─── Wallet helpers: any Solana wallet via pf-wallet.js ─────────────────────────────
 async function connectPhantom() {
   try {
-    if (!window.solana?.isPhantom) {
-      window.open("https://phantom.app/", "_blank");
-      return null;
-    }
-    const resp = await window.solana.connect();
+    const W = (window.PFWallet?.provider||(window.solana?.isPhantom?window.solana:null));
+    if (!W) { alert("No Solana wallet found."); return null; }
+    const resp = await W.connect();
     return resp.publicKey.toString();
   } catch { return null; }
 }
@@ -212,7 +210,7 @@ function TopBar({ tab, liveBets, wallet, onConnectWallet }) {
       <h1>{TITLES[tab]}</h1>
       <span className="fb-live"><i />LIVE {liveBets}</span>
       <div className="sp" />
-      {wallet ? <span className="fb-chip green">● {short(wallet)}</span> : <button className="fb-btn" onClick={onConnectWallet}>Connect Phantom</button>}
+      {wallet ? <span className="fb-chip green">● {short(wallet)}</span> : <button className="fb-btn" onClick={onConnectWallet}>Connect Wallet</button>}
       <MuteBtn />
     </header>
   );
@@ -304,7 +302,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
       setDone(true); confetti(); setDesc(""); setTimeout(() => setDone(false), 3000);
       return;
     }
-    if (!wallet) { alert("Connect Phantom Wallet first!"); return; }
+    if (!wallet) { alert("Connect your wallet first!"); return; }
 
     // Show deposit overlay
     setDepositStatus("starting");
@@ -375,7 +373,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
         {/* Wallet card */}
         <div style={{ background: T.card, border: `1px solid ${wallet ? T.green + "44" : T.border}`, borderRadius: "12px", padding: "12px 14px", marginBottom: "12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
-            <div style={{ fontSize: "0.68rem", color: T.muted, letterSpacing: "0.1em", marginBottom: "3px" }}>PHANTOM WALLET</div>
+            <div style={{ fontSize: "0.68rem", color: T.muted, letterSpacing: "0.1em", marginBottom: "3px" }}>SOLANA WALLET</div>
             {wallet
               ? <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                   <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: T.green, boxShadow: `0 0 6px ${T.green}` }} />
@@ -498,7 +496,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
           {done ? "✅  Bet Placed!" : free ? "🎮 Place free bet · just for fun" : !wallet ? "🔗 Connect Wallet First" : `Lock ${effectiveAmount.toLocaleString()} $FREE → Escrow`}
         </button>
         <div style={{ textAlign: "center", marginTop: "8px", fontSize: "0.68rem", color: T.dim }}>
-          🔐 Real SPL token transfer · Phantom · Solana Mainnet
+          🔐 Real SPL token transfer · any Solana wallet · Solana Mainnet
         </div>
       </div>
     </>
@@ -542,7 +540,7 @@ function BetCard({ bet, onClaim, onAccept, onRefund, delay = 0 }) {
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: 12 }}>
           <div style={{ padding: "10px 12px", background: `${oppSideColor}12`, border: `1px solid ${oppSideColor}44`, borderRadius: "10px", fontSize: "0.8rem", color: T.text, textAlign: "center", lineHeight: 1.5 }}>
             Take <strong style={{ color: oppSideColor }}>{oppSide}</strong> for <strong style={{ color: T.gold }}>{(bet.amount || 0).toLocaleString()} $FREE</strong> · win <strong style={{ color: T.green }}>{Math.floor((bet.amount || 0) * 1.9).toLocaleString()}</strong>
-            <br /><span style={{ fontSize: "0.7rem", color: T.muted }}>{bet.free ? "Free bet: no tokens move" : "Phantom will ask you to send tokens to escrow"}</span>
+            <br /><span style={{ fontSize: "0.7rem", color: T.muted }}>{bet.free ? "Free bet: no tokens move" : "Your wallet will ask you to send tokens to escrow"}</span>
           </div>
           <div style={{ display: "flex", gap: "8px" }}>
             <button onClick={() => setConfirming(false)} style={{ flex: 1, padding: "10px", background: "transparent", border: `1px solid ${T.border}`, borderRadius: "10px", color: T.muted, fontSize: "0.82rem", fontWeight: 700, cursor: "pointer" }}>Cancel</button>
@@ -595,7 +593,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const catCount = id => bets.filter(b => id === "all" || categoryOf(b.desc).id === id).length;
 
   const handleAccept = async (bet) => {
-    if (!wallet && !bet.free) { alert("Connect Phantom Wallet first!"); return; }
+    if (!wallet && !bet.free) { alert("Connect your wallet first!"); return; }
     setDepositBet(bet);
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
@@ -676,7 +674,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
         </div>
         {!wallet && (
           <div style={{ background: `rgba(155,92,255,0.08)`, border: `1px solid ${T.purple}44`, borderRadius: "10px", padding: "12px 14px", marginBottom: "16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ fontSize: "0.78rem", color: T.muted }}>Connect Phantom to accept bets & send tokens to escrow</div>
+            <div style={{ fontSize: "0.78rem", color: T.muted }}>Connect your wallet to accept bets & send tokens to escrow</div>
             <button onClick={onConnectWallet} style={{ padding: "8px 14px", background: `linear-gradient(135deg,${T.purple},${T.purpleDim})`, border: "none", borderRadius: "8px", color: "white", fontSize: "0.75rem", fontWeight: 700, cursor: "pointer" }}>
               🔗 Connect
             </button>
@@ -859,7 +857,7 @@ function AdminPanel({ bets }) {
       if (chk.some(d => d.paid)) { say(bet.id, "❌ This bet was already paid out."); return; }
       const creator = chk.find(d => d.sig === bet.creatorTx).player, opponent = chk.find(d => d.sig === bet.opponentTx).player;
       const result = v === "DRAW" ? "draw" : (v === bet.side ? creator : opponent);
-      say(bet.id, "Sign the verdict in Phantom…");
+      say(bet.id, "Sign the verdict in your wallet…");
       const sg = await pfSign({ game: "bets", room: bet.id, result, deposits: deps });
       const r = await pfSettle({ game: "bets", room: bet.id, result, deposits: deps, signatures: { [sg.wallet]: sg.signature } }, m => say(bet.id, m));
       await updateDoc(doc(db,"bets",bet.id),{ status: v==="DRAW"?"draw":"resolved", winner: v==="DRAW"?null:v, payoutTx: r.signature });
@@ -886,7 +884,7 @@ function AdminPanel({ bets }) {
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"16px"}}>
         <div>
           <div style={{fontSize:"1.1rem",fontWeight:800,color:T.text}}>Claim Review</div>
-          <div style={{fontSize:"0.73rem",color:T.muted,marginTop:"2px"}}>Review claims · your Phantom signature releases the payout</div>
+          <div style={{fontSize:"0.73rem",color:T.muted,marginTop:"2px"}}>Review claims · your wallet signature releases the payout</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:"6px",background:"rgba(45,255,126,0.08)",border:`1px solid ${T.green}33`,borderRadius:"20px",padding:"5px 10px"}}>
           <span style={{width:"6px",height:"6px",borderRadius:"50%",background:T.green,animation:"pulse 1.5s infinite",flexShrink:0}}/>
@@ -984,7 +982,7 @@ function Onboarding({ onEnter }) {
   const [wloading,setWloading] = useState(false);
 
   useEffect(()=>{
-    try{if(window.solana?.isPhantom&&window.solana.publicKey)setWallet(window.solana.publicKey.toString());}catch{}
+    try{const W=(window.PFWallet?.provider||(window.solana?.isPhantom?window.solana:null));if(W&&W.publicKey)setWallet(W.publicKey.toString());}catch{}
   },[]);
 
   const handleConnect=async()=>{
@@ -1028,7 +1026,7 @@ function Onboarding({ onEnter }) {
 
         {/* Wallet */}
         <div style={{background:T.card,border:`1px solid ${wallet?T.green+"55":T.border}`,borderRadius:"12px",padding:"14px",marginBottom:"14px"}}>
-          <div style={{fontSize:"0.68rem",color:T.muted,letterSpacing:"0.12em",marginBottom:"8px"}}>PHANTOM WALLET</div>
+          <div style={{fontSize:"0.68rem",color:T.muted,letterSpacing:"0.12em",marginBottom:"8px"}}>SOLANA WALLET</div>
           {wallet
             ?<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:"8px"}}>
                <span style={{width:"8px",height:"8px",borderRadius:"50%",background:T.green,boxShadow:`0 0 8px ${T.green}`}}/>
@@ -1036,7 +1034,7 @@ function Onboarding({ onEnter }) {
                <span style={{fontSize:"0.68rem",color:T.muted}}>✓ Connected</span>
              </div>
             :<button onClick={handleConnect} disabled={wloading} style={{width:"100%",padding:"11px 0",background:`linear-gradient(90deg,${T.purple},${T.purpleDim})`,border:"none",borderRadius:"9px",color:"white",fontFamily:"inherit",fontSize:"0.88rem",fontWeight:700,cursor:"pointer"}}>
-               {wloading?"Connecting...":"🔗 Connect Phantom Wallet"}
+               {wloading?"Connecting...":"🔗 Connect Wallet"}
              </button>
           }
           {!wallet&&<div style={{fontSize:"0.68rem",color:T.dim,marginTop:"6px"}}>Optional — you can connect later</div>}
@@ -1089,8 +1087,9 @@ export default function App() {
 
   useEffect(()=>{
     try{
-      if(window.solana?.isPhantom&&window.solana.publicKey){
-        const addr=window.solana.publicKey.toString();
+      const W=(window.PFWallet?.provider||(window.solana?.isPhantom?window.solana:null));
+      if(W&&W.publicKey){
+        const addr=W.publicKey.toString();
         setWallet(addr);
         localStorage.setItem("fb_wallet",addr);
       }

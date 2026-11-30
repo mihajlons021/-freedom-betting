@@ -426,7 +426,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
                 <div style={{ fontSize: "0.58rem", fontWeight: 600, marginTop: "2px", opacity: 0.8 }}>Free</div>
               </button>
               {AMOUNTS.map(a => (
-                <button key={a} onClick={() => { setAmount(a); setFree(false); setCustomMode(false); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: !free && !customMode && amount === a ? "rgba(45,255,126,0.1)" : T.surface, border: `2px solid ${!customMode && amount === a ? T.green : T.border}`, borderRadius: "10px", color: !customMode && amount === a ? T.green : T.muted, fontSize: "1.05rem", fontWeight: 800, cursor: "pointer", transition: "all 0.18s" }}>
+                <button key={a} onClick={() => { setAmount(a); setFree(false); setCustomMode(false); setCustomVal(""); }} style={{ flex: 1, padding: "13px 0", background: !free && !customMode && amount === a ? "rgba(45,255,126,0.1)" : T.surface, border: `2px solid ${!free && !customMode && amount === a ? T.green : T.border}`, borderRadius: "10px", color: !free && !customMode && amount === a ? T.green : T.muted, fontSize: "1.05rem", fontWeight: 800, cursor: "pointer", transition: "all 0.18s" }}>
                   {a.toLocaleString()}
                   <div style={{ fontSize: "0.58rem", fontWeight: 600, marginTop: "2px", opacity: 0.7 }}>$FREE</div>
                 </button>

@@ -143,7 +143,7 @@ export function HeroCarousel({ stats, onBrowse, onCreate, onRanks }) {
 const ago = d => { if (!d) return "now"; const s = (Date.now() - d.getTime()) / 1000; if (s < 60) return "now"; if (s < 3600) return `${Math.floor(s / 60)}m`; if (s < 86400) return `${Math.floor(s / 3600)}h`; return `${Math.floor(s / 86400)}d`; };
 export function ActivityFeed({ bets }) {
   const ev = [];
-  bets.slice(0, 30).forEach(b => {
+  bets.filter(b => b.status !== "cancelled").slice(0, 30).forEach(b => {
     const d = b.createdAt?.toDate ? b.createdAt.toDate() : null;
     if (b.status === "resolved" && b.winner) ev.push({ k: b.id + "r", ic: "🏆", c: "gold", t: <><b>@{b.winner === b.side ? b.creator : b.opponent}</b> won <b>{Math.floor((b.amount || 0) * 1.9).toLocaleString()}</b> $FREE</>, s: b.desc, d });
     else if (b.opponent) ev.push({ k: b.id + "a", ic: "🤝", c: "green", t: <><b>@{b.opponent}</b> took {b.side === "YES" ? "NO" : "YES"} vs <b>@{b.creator}</b></>, s: b.desc, d });

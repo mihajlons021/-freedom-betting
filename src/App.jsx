@@ -651,7 +651,6 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
       await updateDoc(doc(db, "bets", claimBet.id), {
         status:        "pending_claim",
         claimedBy:     username,
-        claimedWallet: me,
         claimedSide:   claimSide,
         proofUrl:      proofUrl,
         proofNote:     proofNote,

@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { pfStatus, pfDeposit, pfSign, pfSettle, pfInspect } from "./pf-pay.js";
 import { db } from "./firebase";
+import { ensureWalletLogin } from "./wallet-login.js";
 import { bootMusic, isMuted, setMuted, onMute } from "./music";
 import { Backdrop, HeroCarousel, PriceStrip, ActivityFeed, categoryOf, CATEGORY_LIST, confetti, coinPop } from "./fx";
 import "./fx.css";
@@ -293,16 +294,20 @@ function BetForm({ username, wallet, onConnectWallet }) {
 
   const handleSubmit = async () => {
     if (!desc.trim() || !amountValid) return;
-    if (free) {                          // just for fun: no tokens, no wallet needed
-      await setDoc(doc(collection(db, "bets")), {
-        desc: desc.trim(), amount: 0, free: true, side, creator: username, creatorWallet: wallet || null, creatorTx: null,
-        opponent: null, opponentWallet: null, opponentTx: null, status: "open", claimedBy: null, claimedSide: null,
-        proofUrl: null, proofNote: null, winner: null, createdAt: serverTimestamp(),
-      });
+    // Every bet belongs to a wallet: the player logs in with a free signature first.
+    let me;
+    try { me = await ensureWalletLogin(); } catch (e) { alert(e.message); return; }
+    if (free) {                          // just for fun: no tokens move
+      try {
+        await setDoc(doc(collection(db, "bets")), {
+          desc: desc.trim(), amount: 0, free: true, side, creator: username, creatorWallet: me, creatorTx: null,
+          opponent: null, opponentWallet: null, opponentTx: null, status: "open", claimedBy: null, claimedSide: null,
+          proofUrl: null, proofNote: null, winner: null, createdAt: serverTimestamp(),
+        });
+      } catch (e) { alert("Could not place the bet: " + e.message); return; }
       setDone(true); confetti(); setDesc(""); setTimeout(() => setDone(false), 3000);
       return;
     }
-    if (!wallet) { alert("Connect your wallet first!"); return; }
 
     // Show deposit overlay
     setDepositStatus("starting");
@@ -593,17 +598,17 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const catCount = id => bets.filter(b => id === "all" || categoryOf(b.desc).id === id).length;
 
   const handleAccept = async (bet) => {
+    let me;
+    try { me = await ensureWalletLogin(); } catch (e) { alert(e.message); return; }
+    if (bet.creatorWallet === me) { alert("You can't take your own bet."); return; }
     // Free bets move no tokens, so they never open the escrow overlay.
     if (bet.free) {
-      if (bet.creator === username) { alert("You can't take your own bet."); return; }
       try {
-        await updateDoc(doc(db, "bets", bet.id), { status: "active", opponent: username, opponentWallet: wallet || null, opponentTx: null });
+        await updateDoc(doc(db, "bets", bet.id), { status: "active", opponent: username, opponentWallet: me, opponentTx: null });
         confetti();
       } catch (e) { alert("Could not take this bet: " + e.message); }
       return;
     }
-    if (!wallet) { alert("Connect your wallet first!"); return; }
-    if (bet.creatorWallet === wallet) { alert("You can't take your own bet."); return; }
     setDepositBet(bet);
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
@@ -629,6 +634,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const handleRefund = async (bet) => {
     if (!window.confirm(`Cancel this bet and get your ${bet.amount} $FREE back?`)) return;
     try {
+      await ensureWalletLogin();
       const s = await pfSign({ game: "bets", room: bet.id, result: "refund", deposits: [bet.creatorTx] });
       const r = await pfSettle({ game: "bets", room: bet.id, result: "refund", deposits: [bet.creatorTx], signatures: { [s.wallet]: s.signature } });
       await updateDoc(doc(db, "bets", bet.id), { status: "cancelled", payoutTx: r.signature });
@@ -638,13 +644,19 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
 
   const handleSubmitClaim = async () => {
     if (!proofUrl.trim() || !claimBet) return;
-    await updateDoc(doc(db, "bets", claimBet.id), {
-      status:      "pending_claim",
-      claimedBy:   username,
-      claimedSide: claimSide,
-      proofUrl:    proofUrl,
-      proofNote:   proofNote,
-    });
+    let me;
+    try { me = await ensureWalletLogin(); } catch (e) { alert(e.message); return; }
+    if (me !== claimBet.creatorWallet && me !== claimBet.opponentWallet) { alert("Only the two players of this bet can claim it."); return; }
+    try {
+      await updateDoc(doc(db, "bets", claimBet.id), {
+        status:        "pending_claim",
+        claimedBy:     username,
+        claimedWallet: me,
+        claimedSide:   claimSide,
+        proofUrl:      proofUrl,
+        proofNote:     proofNote,
+      });
+    } catch (e) { alert("Could not send the claim: " + e.message); return; }
     // Tell the owner on Telegram (only when VITE_PF_BOT_URL is set). The bot re-reads this bet from the database,
     // so this call carries only the id.
     if (import.meta.env.VITE_PF_BOT_URL) fetch(import.meta.env.VITE_PF_BOT_URL + "/api/claim", {
@@ -711,7 +723,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
               <div className="fb-grid">
                 {active.map(b => (
                   <div key={b.id}>
-                    <BetCard bet={b} onClaim={b.status === "active" ? (bet) => { setClaimBet(bet); setProofUrl(""); setProofNote(""); setSent(false); } : null} />
+                    <BetCard bet={b} onClaim={b.status === "active" && wallet && (wallet === b.creatorWallet || wallet === b.opponentWallet) ? (bet) => { setClaimBet(bet); setProofUrl(""); setProofNote(""); setSent(false); } : null} />
                     {claimBet?.id === b.id && (
                       <div style={{ background: T.card, border: `1px solid ${T.purple}55`, borderTop: `3px solid ${T.purple}`, borderRadius: "0 0 12px 12px", padding: "16px", marginTop: "-2px" }}>
                         <div style={{ fontSize: "0.95rem", fontWeight: 800, color: T.text, marginBottom: "14px" }}>🏆 Claim Victory</div>
@@ -851,8 +863,11 @@ function AdminPanel({ bets }) {
   // staked on this bet, read from the blockchain, so a changed database entry can't redirect money.
   const handleResolve = async (bet) => {
     const v = verdict[bet.id]; if (!v) return;
+    // The database accepts verdicts only from the admin wallet, so log in with it first.
+    try { await ensureWalletLogin(); } catch (e) { say(bet.id, "❌ " + e.message); return; }
     if (bet.free) {
-      await updateDoc(doc(db,"bets",bet.id),{ status: v==="DRAW"?"draw":"resolved", winner: v==="DRAW"?null:v });
+      try { await updateDoc(doc(db,"bets",bet.id),{ status: v==="DRAW"?"draw":"resolved", winner: v==="DRAW"?null:v }); }
+      catch (e) { say(bet.id, "❌ " + e.message); return; }
       setConf(p=>({...p,[bet.id]:v})); say(bet.id, "🎮 Free bet resolved");
       return;
     }
@@ -1045,7 +1060,7 @@ function Onboarding({ onEnter }) {
                {wloading?"Connecting...":"🔗 Connect Wallet"}
              </button>
           }
-          {!wallet&&<div style={{fontSize:"0.68rem",color:T.dim,marginTop:"6px"}}>Optional — you can connect later</div>}
+          {!wallet&&<div style={{fontSize:"0.68rem",color:T.dim,marginTop:"6px"}}>Needed to place, take or claim a bet</div>}
         </div>
 
         {/* Username */}

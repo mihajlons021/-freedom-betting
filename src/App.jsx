@@ -593,17 +593,20 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
   const catCount = id => bets.filter(b => id === "all" || categoryOf(b.desc).id === id).length;
 
   const handleAccept = async (bet) => {
-    if (!wallet && !bet.free) { alert("Connect your wallet first!"); return; }
+    // Free bets move no tokens, so they never open the escrow overlay.
+    if (bet.free) {
+      if (bet.creator === username) { alert("You can't take your own bet."); return; }
+      try {
+        await updateDoc(doc(db, "bets", bet.id), { status: "active", opponent: username, opponentWallet: wallet || null, opponentTx: null });
+        confetti();
+      } catch (e) { alert("Could not take this bet: " + e.message); }
+      return;
+    }
+    if (!wallet) { alert("Connect your wallet first!"); return; }
+    if (bet.creatorWallet === wallet) { alert("You can't take your own bet."); return; }
     setDepositBet(bet);
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
-
-    if (bet.free) {
-      if (bet.creator === username) { alert("You can't take your own bet."); return; }
-      await updateDoc(doc(db, "bets", bet.id), { status: "active", opponent: username, opponentWallet: wallet || null, opponentTx: null });
-      return;
-    }
-    if (bet.creatorWallet === wallet) { alert("You can't take your own bet."); return; }
     const result = await sendDepositToEscrow(bet.amount, bet.id, (msg) => {
       setDepositMsg(msg);
     });

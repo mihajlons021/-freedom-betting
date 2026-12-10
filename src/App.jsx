@@ -642,6 +642,11 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
       proofUrl:    proofUrl,
       proofNote:   proofNote,
     });
+    // Tell the owner on Telegram (only when VITE_PF_BOT_URL is set). The bot re-reads this bet from the database,
+    // so this call carries only the id.
+    if (import.meta.env.VITE_PF_BOT_URL) fetch(import.meta.env.VITE_PF_BOT_URL + "/api/claim", {
+      method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ id: claimBet.id }),
+    }).catch(() => {});
     setSent(true);
     confetti();
     setTimeout(() => { setSent(false); setClaimBet(null); setProofUrl(""); setProofNote(""); }, 2600);

@@ -3,7 +3,7 @@ import {
   collection, onSnapshot, doc, setDoc,
   updateDoc, query, orderBy, serverTimestamp
 } from "firebase/firestore";
-import { pfStatus, pfDeposit, pfSign, pfSettle, pfInspect } from "./pf-pay.js";
+import { pfStatus, pfDeposit, pfSign, pfSettle, pfInspect, pfCheckStake } from "./pf-pay.js";
 import { db } from "./firebase";
 import { ensureWalletLogin } from "./wallet-login.js";
 import { bootMusic, isMuted, setMuted, onMute } from "./music";
@@ -609,6 +609,8 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
       } catch (e) { alert("Could not take this bet: " + e.message); }
       return;
     }
+    try { await pfCheckStake({ game: "bets", room: bet.id, deposit: bet.creatorTx, wallet: bet.creatorWallet, amount: bet.amount }); }
+    catch (e) { alert(e.message); return; }
     setDepositBet(bet);
     setDepositStatus("starting");
     setDepositMsg("Initializing...");
@@ -644,6 +646,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
 
   const handleSubmitClaim = async () => {
     if (!proofUrl.trim() || !claimBet) return;
+    if (!/^https:\/\/[^\s<>"]+$/i.test(proofUrl.trim())) { alert("The proof link must start with https://"); return; }
     let me;
     try { me = await ensureWalletLogin(); } catch (e) { alert(e.message); return; }
     if (me !== claimBet.creatorWallet && me !== claimBet.opponentWallet) { alert("Only the two players of this bet can claim it."); return; }
@@ -652,7 +655,7 @@ function LiveBets({ bets, username, wallet, onConnectWallet }) {
         status:        "pending_claim",
         claimedBy:     username,
         claimedSide:   claimSide,
-        proofUrl:      proofUrl,
+        proofUrl:      proofUrl.trim(),
         proofNote:     proofNote,
       });
     } catch (e) { alert("Could not send the claim: " + e.message); return; }
@@ -892,6 +895,8 @@ function AdminPanel({ bets }) {
       const bad = chk.find(d => !d.ok); if (bad || chk.length !== 2) { say(bet.id, "❌ " + (bad?.error || "Stakes not found.")); return; }
       if (chk.some(d => d.paid)) { say(bet.id, "❌ This bet was already paid out."); return; }
       const creator = chk.find(d => d.sig === bet.creatorTx).player, opponent = chk.find(d => d.sig === bet.opponentTx).player;
+      if (creator !== bet.creatorWallet || opponent !== bet.opponentWallet) { say(bet.id, "❌ The stakes on the blockchain don't match the two sides of this bet. Check before paying."); return; }
+      if (chk.some(d => d.amount !== Number(bet.amount))) { say(bet.id, `❌ The stakes are not ${bet.amount} each (${chk.map(d => d.amount).join(" / ")}).`); return; }
       const result = v === "DRAW" ? "draw" : (v === bet.side ? creator : opponent);
       say(bet.id, "Sign the verdict in your wallet…");
       const sg = await pfSign({ game: "bets", room: bet.id, result, deposits: deps });
@@ -952,7 +957,7 @@ function AdminPanel({ bets }) {
                     Claim by <span style={{color:T.purple}}>@{bet.claimedBy}</span> — claims <span style={{color:bet.claimedSide==="YES"?T.green:T.red,fontWeight:800}}>{bet.claimedSide}</span> wins
                   </div>
                   <div style={{fontSize:"0.68rem",fontWeight:600,color:T.muted,marginBottom:"5px",textTransform:"uppercase",letterSpacing:"0.06em"}}>🔗 Proof Link — Tap to Verify:</div>
-                  <a href={bet.proofUrl} target="_blank" rel="noreferrer" style={{display:"block",padding:"9px 11px",background:T.card,border:"1px solid rgba(79,195,247,0.3)",borderRadius:"6px",color:"#4fc3f7",fontSize:"0.75rem",textDecoration:"none",wordBreak:"break-all",lineHeight:1.45,marginBottom:"8px",fontWeight:500}}>
+                  <a href={/^https:\/\//i.test(bet.proofUrl || "") ? bet.proofUrl : undefined} target="_blank" rel="noreferrer" style={{display:"block",padding:"9px 11px",background:T.card,border:"1px solid rgba(79,195,247,0.3)",borderRadius:"6px",color:"#4fc3f7",fontSize:"0.75rem",textDecoration:"none",wordBreak:"break-all",lineHeight:1.45,marginBottom:"8px",fontWeight:500}}>
                     🌐 {bet.proofUrl}
                   </a>
                   {bet.proofNote&&<div style={{fontSize:"0.75rem",color:T.muted,fontStyle:"italic",lineHeight:1.5,padding:"8px 10px",background:T.card,borderRadius:"6px"}}>"{bet.proofNote}"</div>}

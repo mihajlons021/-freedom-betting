@@ -852,6 +852,13 @@ function AdminPanel({ bets }) {
   const [confirmed,setConf]    = useState({});
   const [payoutMsg,setPayoutMsg] = useState({});
   useEffect(()=>{ pfStatus().then(setSt).catch(()=>setSt({})); },[]);
+  // Use the wallet that is already connected, and follow account switches in the wallet.
+  useEffect(()=>{
+    const read=()=>{ try{ const W=window.PFWallet?.provider||(window.solana?.isPhantom?window.solana:null); if(W?.publicKey) setAdmin(W.publicKey.toString()); }catch{} };
+    read(); const off=window.PFWallet?.on?.("change",s=>setAdmin(s?.address||null)); const t=setInterval(read,1500);
+    return()=>{ clearInterval(t); if(typeof off==="function") off(); };
+  },[]);
+  const short=a=>a?a.slice(0,4)+"…"+a.slice(-4):"";
 
   const pending  = bets.filter(b=>b.status==="pending_claim");
   const resolved = bets.filter(b=>["resolved","draw"].includes(b.status));
@@ -893,7 +900,7 @@ function AdminPanel({ bets }) {
       <Logo size={58}/>
       <div style={{fontSize:"1.3rem",fontWeight:800,color:T.text,marginTop:"14px"}}>Admin Panel</div>
       <div style={{fontSize:"0.78rem",color:T.muted,marginBottom:"28px",marginTop:"4px"}}>
-        {!st ? "Loading…" : !st.admin ? "The owner wallet is not set on the payout server yet." : admin ? "This wallet is not the owner wallet." : "Connect the owner wallet in Phantom"}
+        {!st ? "Loading…" : !st.admin ? "The owner wallet is not set on the payout server yet." : admin ? <>Connected: <b>{short(admin)}</b> — that is not the owner wallet.<br/>In Phantom, switch to the account <b>{short(st.admin)}</b>; this page picks it up by itself.</> : <>Connect the owner wallet <b>{short(st.admin)}</b></>}
       </div>
       <button onClick={async()=>setAdmin(await connectPhantom())} style={{padding:"13px 36px",background:`linear-gradient(135deg,${T.purple},${T.purpleDim})`,border:"none",borderRadius:"10px",color:"white",fontSize:"0.95rem",fontWeight:800,cursor:"pointer",boxShadow:`0 4px 16px ${T.purple}44`}}>
         Connect owner wallet →

@@ -500,7 +500,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
         }}>
           {done ? "✅  Bet Placed!" : free ? "🎮 Place free bet · just for fun" : !wallet ? "🔗 Connect Wallet First" : `Lock ${effectiveAmount.toLocaleString()} $FREE → Escrow`}
         </button>
-        <div style={{ textAlign: "center", marginTop: "8px", fontSize: "0.68rem", color: T.dim }}>
+        <div style={{ textAlign: "center", marginTop: "8px", fontSize: "0.68rem", color: T.muted }}>
           🔐 Real SPL token transfer · any Solana wallet · Solana Mainnet
         </div>
       </div>
@@ -843,7 +843,7 @@ function PlayerSide({ name, side, amount, walletAddr }) {
       <div style={{fontSize:"0.72rem",color:T.muted,marginBottom:"3px"}}>@{name}</div>
       <div style={{fontSize:"1rem",fontWeight:800,color}}>{side}</div>
       <div style={{fontSize:"0.65rem",color:T.gold,marginTop:"2px"}}>{(amount||0).toLocaleString()} $FREE</div>
-      {walletAddr&&<div style={{fontSize:"0.55rem",color:T.dim,marginTop:"3px",fontFamily:"monospace"}}>{walletAddr.slice(0,6)}...{walletAddr.slice(-4)}</div>}
+      {walletAddr&&<div style={{fontSize:"0.55rem",color:T.muted,marginTop:"3px",fontFamily:"monospace"}}>{walletAddr.slice(0,6)}...{walletAddr.slice(-4)}</div>}
     </div>
   );
 }
@@ -948,7 +948,7 @@ function AdminPanel({ bets }) {
                 <div style={{fontSize:"0.9rem",fontWeight:600,color:T.text,lineHeight:1.5,marginBottom:"12px"}}>{bet.desc}</div>
                 <div style={{display:"flex",gap:"8px",alignItems:"center",marginBottom:"12px"}}>
                   <PlayerSide name={bet.creator} side={bet.side} amount={bet.amount} walletAddr={bet.creatorWallet}/>
-                  <div style={{fontSize:"0.75rem",fontWeight:800,color:T.dim}}>VS</div>
+                  <div style={{fontSize:"0.75rem",fontWeight:800,color:T.muted}}>VS</div>
                   <PlayerSide name={bet.opponent||"???"} side={bet.side==="YES"?"NO":"YES"} amount={bet.amount} walletAddr={bet.opponentWallet}/>
                 </div>
 
@@ -1026,7 +1026,7 @@ function AdminPanel({ bets }) {
         </div>
       )}
       <div style={{marginTop:"24px",textAlign:"center",paddingBottom:"8px"}}>
-        <div style={{fontSize:"0.6rem",color:T.dim,letterSpacing:"0.1em"}}>DEGENSAFE.FUN · PROJECT FREEDOM · @DGNPROJECT</div>
+        <div style={{fontSize:"0.6rem",color:T.muted,letterSpacing:"0.1em"}}>DEGENSAFE.FUN · PROJECT FREEDOM · @DGNPROJECT</div>
       </div>
     </div>
   );
@@ -1095,7 +1095,7 @@ function Onboarding({ onEnter }) {
                {wloading?"Connecting...":"🔗 Connect Wallet"}
              </button>
           }
-          {!wallet&&<div style={{fontSize:"0.68rem",color:T.dim,marginTop:"6px"}}>Needed to place, take or claim a bet</div>}
+          {!wallet&&<div style={{fontSize:"0.68rem",color:T.muted,marginTop:"6px"}}>Needed to place, take or claim a bet</div>}
         </div>
 
         {/* Username */}
@@ -1105,7 +1105,7 @@ function Onboarding({ onEnter }) {
           <input value={name} onChange={e=>{setName(e.target.value);setError("");}} onKeyDown={e=>e.key==="Enter"&&handleEnter()} placeholder="e.g. DegenKing, CryptoFox..." maxLength={20}
             style={{width:"100%",padding:"12px 14px",background:T.surface,border:`2px solid ${error?T.red:name.trim().length>=3?T.green:T.border}`,borderRadius:"9px",color:T.text,fontSize:"0.95rem",fontWeight:600,outline:"none",boxSizing:"border-box",fontFamily:"inherit",textAlign:"center",letterSpacing:"0.03em",transition:"border-color 0.2s"}}
           />
-          <div style={{textAlign:"right",fontSize:"0.62rem",color:T.dim,marginTop:"4px"}}>{name.length}/20</div>
+          <div style={{textAlign:"right",fontSize:"0.62rem",color:T.muted,marginTop:"4px"}}>{name.length}/20</div>
           {error&&<div style={{marginTop:"8px",padding:"8px 12px",background:`rgba(255,77,106,0.08)`,border:`1px solid ${T.red}44`,borderRadius:"8px",fontSize:"0.75rem",color:T.red,fontWeight:600}}>❌ {error}</div>}
         </div>
 
@@ -1128,7 +1128,7 @@ function Onboarding({ onEnter }) {
         <button onClick={handleEnter} disabled={name.trim().length<3} style={{width:"100%",padding:"16px",background:name.trim().length>=3?`linear-gradient(135deg,${T.purple},${T.purpleDim})`:T.dim,border:"none",borderRadius:"12px",color:"white",fontSize:"1rem",fontWeight:800,letterSpacing:"0.02em",cursor:name.trim().length>=3?"pointer":"not-allowed",transition:"all 0.2s",boxShadow:name.trim().length>=3?`0 4px 20px ${T.purple}44`:"none"}}>
           Enter Arena →
         </button>
-        <div style={{marginTop:"10px",fontSize:"0.65rem",color:T.dim}}>Saved locally · No signup required</div>
+        <div style={{marginTop:"10px",fontSize:"0.65rem",color:T.muted}}>Saved locally · No signup required</div>
       </div>
       </div>
     </div>

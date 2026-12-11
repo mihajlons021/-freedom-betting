@@ -862,6 +862,13 @@ function AdminPanel({ bets }) {
 
   const pending  = bets.filter(b=>b.status==="pending_claim");
   const resolved = bets.filter(b=>["resolved","draw"].includes(b.status));
+  const cancellable = bets.filter(b=>b.free&&["open","active","pending_claim"].includes(b.status));
+  // Free bets only: a token bet holds stakes, which must go back through the payout server, not a database edit.
+  const handleCancel = async (bet) => {
+    if (!window.confirm("Cancel this free bet? It disappears from the site.")) return;
+    try { await ensureWalletLogin(); await updateDoc(doc(db,"bets",bet.id),{ status:"cancelled" }); say(bet.id,"🗑 Cancelled"); }
+    catch (e) { say(bet.id,"❌ "+e.message); }
+  };
   const ok = !!admin && !!st?.admin && admin === st.admin;
   const say = (id, m) => setPayoutMsg(p=>({...p,[id]:m}));
 
@@ -982,6 +989,23 @@ function AdminPanel({ bets }) {
           );
         })}
       </div>
+
+      {cancellable.length>0&&(
+        <div style={{marginTop:"20px"}}>
+          <div style={{fontSize:"0.85rem",fontWeight:800,color:T.text,marginBottom:"10px"}}>Free bets · cancel spam or tests</div>
+          <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:"12px",overflow:"hidden"}}>
+            {cancellable.map((b,i)=>(
+              <div key={b.id} style={{display:"flex",alignItems:"center",gap:"10px",padding:"10px 14px",borderTop:i?`1px solid ${T.border}`:"none"}}>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:"0.8rem",color:T.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{b.desc}</div>
+                  <div style={{fontSize:"0.68rem",color:T.muted}}>@{b.creator} · {b.status}{payoutMsg[b.id]?" · "+payoutMsg[b.id]:""}</div>
+                </div>
+                <button onClick={()=>handleCancel(b)} style={{minHeight:"44px",padding:"0 14px",background:"transparent",border:`1px solid ${T.red}66`,borderRadius:"8px",color:T.red,fontWeight:700,fontSize:"0.75rem",cursor:"pointer"}}>Cancel</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {resolved.length>0&&(
         <div style={{marginTop:"20px"}}>

@@ -2,6 +2,7 @@
 // count-up numbers, activity feed, categories and confetti. Everything is real data or pure decoration —
 // no fake prices, no fake bets.
 import { useEffect, useRef, useState } from "react";
+import { usePayOn } from "./use-pay.js";
 
 /* ---------- categories (guessed from the market text) ---------- */
 const CATS = [
@@ -106,8 +107,9 @@ function Trophy() {
 }
 
 export function HeroCarousel({ stats, onBrowse, onCreate, onRanks }) {
+  const pay = usePayOn();
   const slides = [
-    { k: "PEER-TO-PEER PREDICTION MARKET", h: <>Bet on anything.<br /><em>Win in $FREEDOM.</em></>, p: "Create a YES/NO market, someone takes the other side, the winner takes 95% of the pool. No bookmaker. No house edge.", cta: ["Browse markets →", onBrowse], art: <CoinRain /> },
+    { k: "PEER-TO-PEER PREDICTION MARKET", h: <>Bet on anything.<br /><em>{pay ? "Win in $FREEDOM." : "Prove you called it."}</em></>, p: pay ? "Create a YES/NO market, someone takes the other side, the winner takes 95% of the pool. No bookmaker. No house edge." : "Create a YES/NO market and someone takes the other side. Free bets are open: no tokens move, the win goes on the leaderboard.", cta: ["Browse markets →", onBrowse], art: <CoinRain /> },
     { k: "SPORTS · CRYPTO · POLITICS · DEGEN FUN", h: <>Your call.<br /><em>Your market.</em></>, p: "Will your team win tonight? Will SOL flip the next level? Put a clear YES/NO question on the board and lock your side.", cta: ["Create a market →", onCreate], art: <Scoreboard /> },
     { k: "RANKINGS", h: <>Climb the board.<br /><em>Become the whale.</em></>, p: "Every settled win counts. Top degens get the crown on the Freedom Bets leaderboard.", cta: ["See rankings →", onRanks], art: <Trophy /> },
   ];
@@ -124,7 +126,7 @@ export function HeroCarousel({ stats, onBrowse, onCreate, onRanks }) {
             <p>{s.p}</p>
             <div className="stats">
               <div><b><CountUp value={stats.open} /></b><span>OPEN MARKETS</span></div>
-              <div><b><CountUp value={stats.pool} /></b><span>$FREE IN PLAY</span></div>
+              {(pay || stats.pool > 0) && <div><b><CountUp value={stats.pool} /></b><span>$FREE IN PLAY</span></div>}
               <div><b><CountUp value={stats.resolved} /></b><span>SETTLED</span></div>
             </div>
             {s.cta[1] && <button className="fb-btn hs-cta" onClick={s.cta[1]} tabIndex={n === i ? 0 : -1}>{s.cta[0]}</button>}

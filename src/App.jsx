@@ -4,6 +4,7 @@ import {
   updateDoc, query, orderBy, serverTimestamp
 } from "firebase/firestore";
 import { pfStatus, pfDeposit, pfSign, pfSettle, pfInspect, pfCheckStake } from "./pf-pay.js";
+import { usePayOn, tokensInPlay } from "./use-pay.js";
 import { db } from "./firebase";
 import { ensureWalletLogin } from "./wallet-login.js";
 import { bootMusic, isMuted, setMuted, onMute } from "./music";
@@ -170,7 +171,8 @@ const TITLES = { bet: "Create a market", live: "Live markets", board: "Rankings"
 const short = w => (w ? `${w.slice(0, 4)}…${w.slice(-4)}` : "");
 
 function Ticker() {
-  const txt = "◆ $FREEDOM BETS ◆ BET ON ANYTHING ◆ 1.90× PAYOUT ◆ WINNER TAKES 95% OF THE POOL ◆ BUILT BY THE TRENCHES, FOR THE TRENCHES ◆ DEGENS ONLY ";
+  const pay = usePayOn();
+  const txt = "◆ $FREEDOM BETS ◆ BET ON ANYTHING ◆ " + (pay ? "1.90× PAYOUT ◆ WINNER TAKES 95% OF THE POOL" : "FREE BETS ARE OPEN ◆ JUST FOR FUN, NO TOKENS") + " ◆ BUILT BY THE TRENCHES, FOR THE TRENCHES ◆ DEGENS ONLY ";
   return <div className="fb-ticker"><div>{[0, 1, 2].map(i => <span key={i}>{txt}</span>)}</div></div>;
 }
 
@@ -404,7 +406,7 @@ function BetForm({ username, wallet, onConnectWallet }) {
           </div>
           <div style={{ padding: "14px" }}>
             <textarea value={desc} onChange={e => setDesc(e.target.value.slice(0, 200))}
-              placeholder='e.g. "Will Trump visit Berlin before end of 2025?"'
+              placeholder='e.g. "Will Real Madrid win their next league match?"'
               rows={3}
               style={{ width: "100%", background: T.surface, border: `1px solid ${T.border}`, borderRadius: "8px", color: T.text, fontSize: "0.88rem", padding: "11px 12px", resize: "none", outline: "none", boxSizing: "border-box", lineHeight: 1.6, fontFamily: "inherit", transition: "border-color 0.2s" }}
               onFocus={e => { e.target.style.borderColor = T.green; }} onBlur={e => { e.target.style.borderColor = T.border; }}
@@ -1034,6 +1036,7 @@ function AdminPanel({ bets }) {
 
 // ─── Onboarding ───────────────────────────────────────────────────────────────
 function Onboarding({ onEnter }) {
+  const pay = usePayOn();
   const [name,setName]       = useState("");
   const [error,setError]     = useState("");
   const [wallet,setWallet]   = useState(null);
@@ -1065,13 +1068,13 @@ function Onboarding({ onEnter }) {
     <div className="fb-onb">
       <div className="art">
         <div style={{display:"flex",alignItems:"center",gap:12}}><Logo size={48}/><b style={{fontSize:"1.1rem",letterSpacing:".14em"}}>FREEDOM BETS</b></div>
-        <h1>Bet on anything.<br/><em>Win in $FREEDOM.</em></h1>
-        <p>The peer-to-peer prediction market of Project Freedom. Pick a side, lock your stake, and let the winner take 95% of the pool.</p>
+        <h1>Bet on anything.<br/><em>{pay?"Win in $FREEDOM.":"Prove you called it."}</em></h1>
+        <p>{pay?"The peer-to-peer prediction market of Project Freedom. Pick a side, lock your stake, and let the winner take 95% of the pool.":"The peer-to-peer prediction market of Project Freedom. Pick a side against another degen and climb the rankings. Free bets are open: no tokens move."}</p>
         <div className="steps">
           <div><i>1</i>Create a YES / NO market on anything</div>
           <div><i>2</i>Another degen takes the other side</div>
           <div><i>3</i>Winner shows proof, admin verifies</div>
-          <div><i>4</i>Payout: 95% of the pool to the winner</div>
+          <div><i>4</i>{pay?"Payout: 95% of the pool to the winner":"The win goes on the leaderboard"}</div>
         </div>
       </div>
       <div className="form">
@@ -1112,12 +1115,17 @@ function Onboarding({ onEnter }) {
         {/* How it works (the big panel on the left shows it on desktop) */}
         <div className="howto" style={{background:T.surface,border:`1px solid ${T.border}`,borderRadius:"12px",padding:"14px",marginBottom:"20px",textAlign:"left"}}>
           <div style={{fontSize:"0.72rem",fontWeight:700,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:"10px"}}>📋 How it works</div>
-          {[
+          {(pay?[
             ["⚔️","Create a bet — tokens sent to escrow"],
             ["🤝","Opponent accepts — also sends to escrow"],
             ["🏆","Winner submits proof — admin verifies"],
             ["💰","Auto-payout: winner gets 95% of pool"],
-          ].map(([icon,text])=>(
+          ]:[
+            ["🎮","Create a free YES/NO bet. No tokens move."],
+            ["🤝","Another player takes the other side"],
+            ["🏆","Winner submits proof, admin verifies"],
+            ["📈","The win goes on the leaderboard"],
+          ]).map(([icon,text])=>(
             <div key={text} style={{display:"flex",gap:"10px",alignItems:"flex-start",marginBottom:"8px"}}>
               <span style={{fontSize:"0.9rem",flexShrink:0}}>{icon}</span>
               <span style={{fontSize:"0.75rem",color:T.muted,lineHeight:1.5}}>{text}</span>
@@ -1214,7 +1222,7 @@ export default function App() {
   );
 
   const openBets=bets.filter(b=>b.status==="open");
-  const heroStats={open:openBets.length,pool:bets.reduce((s,b)=>s+(b.amount||0)*(b.opponent?2:1),0),resolved:bets.filter(b=>["resolved","draw"].includes(b.status)).length};
+  const heroStats={open:openBets.length,pool:tokensInPlay(bets),resolved:bets.filter(b=>["resolved","draw"].includes(b.status)).length};
   return(
     <div className="fb-app">
       <Backdrop/>
